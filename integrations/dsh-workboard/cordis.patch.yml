@@ -1,0 +1,15 @@
+- insert:
+    - id: mcp-workboard
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: workboard
+        transport: stdio
+        command: /home/bahman/github/agent-workboard/dist/workboard
+        args:
+          - mcp
+          - --dir
+          - /home/bahman/.local/share/workboard
+          - --as
+          - dsh-agent
+        toolCallTimeoutMs: 60000
+        failOnStartupError: true
