@@ -4,7 +4,13 @@
 
 This document specifies the next-generation Workboard web UI so another implementation agent can execute it without revisiting the major architecture decisions.
 
-The current web UI is a working set of dependency-free JavaScript modules and one CSS file under `src/web/`. The migration must preserve current behavior while replacing manual DOM rendering with a typed component architecture.
+The original web UI was a working set of dependency-free JavaScript modules and one CSS file. The shipped UI now uses Preact TSX views, semantic CSS tokens, and one embedded browser bundle. This specification records the migration contract; its proposed directory tree is architectural guidance, not a required file-for-file layout.
+
+### Accepted implementation decisions
+
+- Keep the tested `api.js`, `ui-state.js`, and `public-errors.js` infrastructure during this migration. They are active transport/state helpers, not legacy DOM renderers. Feature DTOs, props, controllers, and view code are typed; converting the remaining JavaScript infrastructure is a separate hardening task, not a reason to retain or rebuild the removed rendering path.
+- Use native accessible controls and the shared CSS-first design system. Do not add wrapper components solely to match the illustrative tree below; extract components when behavior is genuinely shared.
+- Final verification must cover all shipped views, including Backlog and My work added since this plan, as well as Board, All work, and Detail.
 
 Before changing code, read:
 

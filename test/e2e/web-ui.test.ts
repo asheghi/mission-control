@@ -778,6 +778,7 @@ describe("web UI in a real browser", () => {
     const views = [
       { name: "backlog", route: "#/backlog", ready: 'document.querySelectorAll(".backlog-table tr[data-row-id]").length > 0' },
       { name: "my-work", route: "#/mine", ready: 'document.querySelectorAll(".mine-list > li").length > 0' },
+      { name: "list", route: "#/list", ready: 'document.querySelectorAll(".list-table tbody tr").length > 0' },
       { name: "board", route: "#/board", ready: 'document.querySelector(".board")?.getAttribute("aria-busy") === "false" && document.querySelectorAll(".board-column").length === 4' },
       { name: "detail", route: `#/item/${detailId}`, ready: 'document.querySelector("#detail-title") !== null' },
     ];
@@ -791,13 +792,53 @@ describe("web UI in a real browser", () => {
         await page.setViewport(width, height);
         for (const view of views) {
           await page.evaluate(`location.hash = ${JSON.stringify(view.route)}`);
+          // Let hash routing and its effects commit before accepting old DOM
+          // from the preceding route as a readiness signal.
+          await page.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
           await page.waitFor(view.ready, { description: `${view.name} visual-review view in ${theme}` });
+          await page.waitFor(`!document.querySelector('.list-status')?.textContent.includes('Loading') && !document.querySelector('.list-status')?.textContent.includes('Refreshing')`, { description: "settled view data" });
+          expect(await page.evaluate<boolean>(`document.documentElement.scrollWidth <= window.innerWidth + 1`)).toBe(true);
+          expect(await page.count('nav[aria-label="Primary navigation"] a[aria-current="page"]')).toBe(1);
           await Bun.write(join(outputDir, `${view.name}-${size}-${theme}.png`), await page.screenshot());
         }
       }
     }
     await expectNoProblems();
   }, 60_000);
+
+  for (const status of [401, 403]) {
+    test(`stops SSE reconnection after an established session receives ${status}`, async () => {
+      if (skipWithoutChromium()) return;
+      await signIn(page, board);
+      await page.waitFor(`document.querySelector(".backlog-table") !== null`);
+      await page.click(".topbar-actions .button-invisible");
+      await page.waitFor(`document.querySelector(".login") !== null`);
+      // Control only the event transport; authentication and view requests still
+      // reach the disposable server. End a connected stream, then refuse retry.
+      await page.evaluate(`(() => {
+        const original = window.fetch.bind(window);
+        window.eventAttempts = 0;
+        window.fetch = (input, init) => {
+          if (input !== "/api/events") return original(input, init);
+          window.eventAttempts++;
+          if (window.eventAttempts > 1) return Promise.resolve(new Response("", { status: ${status} }));
+          return Promise.resolve(new Response(new ReadableStream({ start(controller) {
+            controller.enqueue(new TextEncoder().encode(": connected\\n\\n"));
+            window.endEventStream = () => controller.close();
+          } }), { headers: { "Content-Type": "text/event-stream" } }));
+        };
+      })()`);
+      await page.fill("#api-token", board.token);
+      await page.click(".login button.primary");
+      await page.waitFor(`window.eventAttempts === 1 && document.querySelector(".live-indicator:not(.offline)") !== null`);
+      await page.evaluate(`window.endEventStream()`);
+      await page.waitFor(`window.eventAttempts === 2 && document.querySelector(".login") !== null`);
+      expect(await page.evaluate(`localStorage.getItem("workboard.token")`)).toBeNull();
+      // Observe longer than the next base retry interval, without real requests.
+      expect(await page.evaluate<number>(`new Promise(resolve => setTimeout(() => resolve(window.eventAttempts), 2200))`)).toBe(2);
+      await expectNoProblems();
+    }, 60_000);
+  }
 
   test("signs out, and refuses a token that is not accepted", async () => {
     if (skipWithoutChromium()) return;

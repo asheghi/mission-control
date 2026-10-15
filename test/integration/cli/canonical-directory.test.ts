@@ -40,16 +40,18 @@ async function banner(child: Child): Promise<string> {
   } finally { reader.releaseLock(); }
 }
 
-const stopping = new WeakMap<Child, Promise<void>>();
-function stop(child: Child): Promise<void> {
+const stopping = new WeakMap<Child, Promise<number>>();
+function stop(child: Child): Promise<number> {
   const previous = stopping.get(child);
   if (previous !== undefined) return previous;
   const pending = (async () => {
     if (child.exitCode === null) child.kill("SIGTERM");
-    await child.exited;
+    const exitCode = await child.exited;
     const reader = child.stderr.getReader();
     try { while (!(await reader.read()).done) { /* drain diagnostics */ } }
     finally { reader.releaseLock(); }
+    // Bun's exited promise is authoritative; exitCode can lag its resolution.
+    return exitCode;
   })();
   stopping.set(child, pending);
   return pending;
@@ -74,8 +76,7 @@ test("serve pins database, metadata and lock release despite a deterministic sym
     expect(existsSync(join(replacement, "workboard.sqlite"))).toBe(false);
     expect(existsSync(join(replacement, "workboard.pid"))).toBe(false);
     expect(existsSync(join(replacement, "blobs"))).toBe(false);
-    await stop(child);
-    expect(child.exitCode).toBe(0);
+    expect(await stop(child)).toBe(0);
     expect(findRunningServePid(original)).toBeNull();
     // Graceful release clears metadata on the locked inode, not its new alias.
     expect(readFileSync(join(original, "workboard.pid"), "utf8").trim()).toBe("");
@@ -149,8 +150,7 @@ for (const host of ["::1", "[::1]"]) {
       expect(output).toContain(`Web:   ${url}/`);
       expect(output).not.toContain("[[");
       expect(new URL(info!.appUrl!).hostname).toBe("[::1]");
-      await stop(child);
-      expect(child.exitCode).toBe(0);
+      expect(await stop(child)).toBe(0);
     } finally {
       await stop(child);
       rmSync(dir, { recursive: true, force: true });
