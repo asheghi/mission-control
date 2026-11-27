@@ -935,7 +935,23 @@ async function runDoctorCommand(ctx: CommandContext, rest: readonly string[]): P
 // ---------------------------------------------------------------------------
 // Entry
 
-export async function runCli(argv: readonly string[]): Promise<number> {
+// A PM plus its workers all call the CLI against one data directory, so a
+// write can lose the SQLite write lock and fail with "database is locked".
+// busy_timeout cannot rescue that case: the lock conflict surfaces as
+// SQLITE_BUSY_SNAPSHOT, which SQLite returns at once. Each command opens and
+// closes its own connection and a failed write transaction rolls back, so
+// re-running the whole command is safe and beats losing an update.
+const CLI_MAX_ATTEMPTS = 3;
+const CLI_RETRY_MS = 40;
+
+function isTransientDatabaseFailure(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /database is locked|database table is locked|SQLITE_BUSY|SQLITE_LOCKED|unable to open database file/i.test(
+    message,
+  );
+}
+
+export async function runCli(argv: readonly string[], attempt = 1): Promise<number> {
   try {
     if (argv.includes("--version") || argv.includes("-v")) {
       console.log(APP_VERSION);
@@ -1019,6 +1035,13 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
   } catch (error) {
     if (error instanceof CliExit) return error.code;
+    // Long-running commands own their connection for their whole lifetime, so a
+    // retry would restart a server instead of a write.
+    const longRunning = argv.includes("serve") || argv.includes("mcp");
+    if (!longRunning && attempt < CLI_MAX_ATTEMPTS && isTransientDatabaseFailure(error)) {
+      Bun.sleepSync(CLI_RETRY_MS * attempt);
+      return runCli(argv, attempt + 1);
+    }
     if (error instanceof WorkboardError) {
       console.error(`workboard: ${error.message}`);
       return 1;

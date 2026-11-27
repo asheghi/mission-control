@@ -8,6 +8,7 @@ import { deleteAttachment as deleteAttachmentAction } from "./attachment-deletio
 import { uploadAttachment } from "./attachment-uploads";
 import { AttachmentMaintenance } from "./attachment-maintenance";
 export { attachmentTargetSchema, type AttachmentTarget, type UploadAttachmentInput } from "./attachment-support";
+import { writeTransaction } from "../db/database";
 import { resolveMentions } from "../domain/mentions";
 import { ConflictError, NotFoundError, PayloadTooLargeError, ValidationError } from "../domain/errors";
 import type { Actor, Clock, ItemRelationshipName, Priority, StoredItemLinkKind, WorkItemType, WorkStatus } from "../domain/types";
@@ -337,7 +338,7 @@ export class WorkboardService {
   createItem(actor: Actor, input: unknown): ItemDetailDto {
     const parsed = parseInput(createItemInputSchema, input);
     const now = this.clock.now();
-    const itemId = this.db.transaction(() => {
+    const itemId = writeTransaction(this.db, () => {
       const assigneeId = this.resolveOptionalAssignee(parsed.assigneeId);
       const parentId = this.resolveOptionalParent(parsed.parentId);
       const type = parsed.type ?? (parentId === null ? DEFAULT_TOP_LEVEL_WORK_ITEM_TYPE : DEFAULT_CHILD_WORK_ITEM_TYPE);
@@ -367,7 +368,7 @@ export class WorkboardService {
         createdAt: now,
       });
       return row.id;
-    })();
+    });
     // Published only after the transaction committed.
     this.events?.publish("item.created", itemId);
     return this.getItem(actor, itemId);
@@ -377,7 +378,7 @@ export class WorkboardService {
     const parsed = parseInput(updateItemInputSchema, patch);
     const now = this.clock.now();
 
-    const changedFields = this.db.transaction(() => {
+    const changedFields = writeTransaction(this.db, () => {
       const current = getItemById(this.db, itemId);
       if (current === null) throw new NotFoundError("item", itemId);
 
@@ -498,7 +499,7 @@ export class WorkboardService {
         replaceItemMentions(this.db, itemId, this.mentionIds(parsed.body ?? ""), now);
       }
       return changed;
-    })();
+    });
 
     if (changedFields.length > 0) this.events?.publish("item.updated", itemId);
     return { ...this.getItem(actor, itemId), changedFields };
@@ -511,7 +512,7 @@ export class WorkboardService {
     if (listItems(this.db, { parentId: itemId, limit: 1 }).items.length > 0) {
       throw new ConflictError("Reparent or delete this item's children before deleting it.");
     }
-    const deleted = this.db.transaction(() => deleteItemRow(this.db, itemId))();
+    const deleted = writeTransaction(this.db, () => deleteItemRow(this.db, itemId));
     if (!deleted) throw new NotFoundError("item", itemId);
     this.events?.publish("item.deleted", itemId);
     // The cascade queued every attachment's object in `blob_deletions`. Without
@@ -530,7 +531,7 @@ export class WorkboardService {
     if (getItemById(this.db, parsed.itemId) === null) throw new NotFoundError("item", parsed.itemId);
     const stored = relationshipStorage(parsed.name, itemId, parsed.itemId);
     const now = this.clock.now();
-    this.db.transaction(() => {
+    writeTransaction(this.db, () => {
       createItemLink(this.db, {
         kind: stored.kind,
         sourceItemId: stored.sourceItemId,
@@ -547,7 +548,7 @@ export class WorkboardService {
         itemId,
         now,
       );
-    })();
+    });
     this.events?.publish("item.updated", itemId);
     this.events?.publish("item.updated", parsed.itemId);
     return this.buildDetail(itemId);
@@ -557,7 +558,7 @@ export class WorkboardService {
     parseInput(positiveIdSchema, itemId);
     const parsed = parseInput(deleteItemRelationshipInputSchema, input);
     const now = this.clock.now();
-    const otherItemId = this.db.transaction(() => {
+    const otherItemId = writeTransaction(this.db, () => {
       const link = getItemLinkById(this.db, parsed.relationshipId);
       if (link === null || (link.source_item_id !== itemId && link.target_item_id !== itemId)) {
         throw new NotFoundError("relationship", parsed.relationshipId);
@@ -575,7 +576,7 @@ export class WorkboardService {
         now,
       );
       return otherId;
-    })();
+    });
     this.events?.publish("item.updated", itemId);
     this.events?.publish("item.updated", otherItemId);
     return this.buildDetail(itemId);
@@ -591,7 +592,7 @@ export class WorkboardService {
       throw new ValidationError("A Task must have a parent.");
     }
     const now = this.clock.now();
-    const result = this.db.transaction(() => {
+    const result = writeTransaction(this.db, () => {
       const moved = moveItemInBacklog(this.db, {
         itemId,
         parentId,
@@ -617,7 +618,7 @@ export class WorkboardService {
         createdAt: now,
       });
       return moved;
-    })();
+    });
     this.events?.publish("item.updated", itemId);
     const all = this.listBacklog(actor);
     return {
@@ -634,7 +635,7 @@ export class WorkboardService {
   addComment(actor: Actor, itemId: number, input: unknown): { comment: CommentDto; mentionedParticipants: readonly ParticipantDto[] } {
     const parsed = parseInput(addCommentInputSchema, input);
     const now = this.clock.now();
-    const result = this.db.transaction(() => {
+    const result = writeTransaction(this.db, () => {
       const item = getItemById(this.db, itemId);
       if (item === null) throw new NotFoundError("item", itemId);
 
@@ -651,7 +652,7 @@ export class WorkboardService {
       // A comment is activity: bump the item timestamp without a field history row.
       updateItemRow(this.db, itemId, {}, now);
       return { comment, mentioned };
-    })();
+    });
     this.events?.publish("comment.created", itemId);
     return {
       comment: toCommentDto(listJoinedComment(this.db, result.comment.id)),
