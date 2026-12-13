@@ -48,6 +48,10 @@ export interface ItemDto {
   readonly backlogPosition: number;
   readonly labels: LabelDto[];
   readonly commentCount: number;
+  /** Calendar date (YYYY-MM-DD) or null. */
+  readonly dueDate: string | null;
+  /** Relative size in points, or null when not estimated. */
+  readonly estimate: number | null;
 }
 
 /**
@@ -75,6 +79,8 @@ export interface CommentDto {
   readonly author: AssigneeDto;
   readonly body: string;
   readonly createdAt: string;
+  /** When the body was last edited; null for an unedited comment. */
+  readonly editedAt: string | null;
 }
 
 export interface HistoryEntryDto {
@@ -161,6 +167,8 @@ export function toItemDto(row: ItemJoinedRow, labels: readonly LabelDto[]): Item
     backlogPosition: row.backlog_position,
     labels: [...labels],
     commentCount: row.comment_count,
+    dueDate: row.due_date ?? null,
+    estimate: row.estimate ?? null,
   };
 }
 
@@ -171,6 +179,7 @@ export function toCommentDto(row: CommentJoinedRow): CommentDto {
     author: { id: row.author_id, name: row.author_name, kind: row.author_kind },
     body: row.body,
     createdAt: row.created_at,
+    editedAt: row.edited_at ?? null,
   };
 }
 

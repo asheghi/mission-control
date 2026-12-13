@@ -13,6 +13,12 @@ export function registerParticipantRoutes(router: HttpRouter, deps: ParticipantR
     return jsonSuccess(deps.service.listParticipants(ctx.actor), undefined, ctx.requestId);
   });
 
+  // The participant the presented credential belongs to: the browser uses it
+  // to label "you" and to decide which comments it may offer to edit.
+  router.add("GET", "/api/me", (ctx) => {
+    return jsonSuccess(deps.service.getParticipant(ctx.actor, ctx.actor.participantId), undefined, ctx.requestId);
+  });
+
   router.add("POST", "/api/participants", async (ctx) => {
     const input = await readJsonBody(ctx.request, deps.maxBodyBytes);
     const participant = deps.service.createParticipant(ctx.actor, input);

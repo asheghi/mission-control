@@ -10,7 +10,7 @@ import { AttachmentMaintenance } from "./attachment-maintenance";
 export { attachmentTargetSchema, type AttachmentTarget, type UploadAttachmentInput } from "./attachment-support";
 import { writeTransaction } from "../db/database";
 import { resolveMentions } from "../domain/mentions";
-import { ConflictError, NotFoundError, PayloadTooLargeError, ValidationError } from "../domain/errors";
+import { ConflictError, ForbiddenError, NotFoundError, PayloadTooLargeError, ValidationError } from "../domain/errors";
 import type { Actor, Clock, ItemRelationshipName, Priority, StoredItemLinkKind, WorkItemType, WorkStatus } from "../domain/types";
 import { DEFAULT_CHILD_WORK_ITEM_TYPE, DEFAULT_TOP_LEVEL_WORK_ITEM_TYPE, RELATIONSHIPS_BY_LINK, systemClock } from "../domain/types";
 import { statusTimestamps } from "../domain/transitions";
@@ -18,6 +18,8 @@ import {
   bodySchema,
   colorSchema,
   commentBodySchema,
+  dueDateSchema,
+  estimateSchema,
   handleSchema,
   itemRelationshipNameSchema,
   labelNameSchema,
@@ -44,8 +46,17 @@ import {
   toLabelDto,
   toParticipantDto,
 } from "./dto";
-import { listComments } from "../db/repositories/comments";
-import { createComment } from "../db/repositories/comments";
+import { createComment, deleteComment as deleteCommentRow, getCommentById, listComments, updateCommentBody } from "../db/repositories/comments";
+import {
+  countOpenItemsDueBetween,
+  countsByStatusAndType,
+  lifecycleTimestampsSince,
+  openCountsByLabel,
+  openCountsByPriority,
+  openItemsDueBetween,
+  openLoadByAssignee,
+  recentActivity,
+} from "../db/repositories/insights";
 import { appendHistory, listHistory } from "../db/repositories/history";
 import {
   type ItemColumnChanges,
@@ -68,7 +79,11 @@ import {
 import type { ItemLinkRow } from "../db/repositories/item-links";
 import {
   createLabel as createLabelRow,
+  deleteLabel as deleteLabelRow,
+  getLabelById,
   getLabelByName,
+  itemIdsWithLabel,
+  updateLabel as updateLabelRow,
   labelsForItems,
   listLabels,
   listLabelsForItem,
@@ -104,6 +119,8 @@ export const createItemInputSchema = z.strictObject({
   // parent (see `resolveCreateType`), so existing callers keep working.
   type: workItemTypeSchema.optional(),
   labels: z.array(labelNameSchema).max(20).optional().default([]),
+  dueDate: dueDateSchema.nullable().optional(),
+  estimate: estimateSchema.nullable().optional(),
 });
 
 export const updateItemInputSchema = z
@@ -116,8 +133,43 @@ export const updateItemInputSchema = z
     parentId: positiveIdSchema.nullable().optional(),
     type: workItemTypeSchema.optional(),
     labels: z.array(labelNameSchema).max(20).optional(),
+    dueDate: dueDateSchema.nullable().optional(),
+    estimate: estimateSchema.nullable().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update.");
+
+type ParsedItemPatch = z.infer<typeof updateItemInputSchema>;
+
+/** Most items one bulk update may touch; large enough for a filtered page. */
+export const BULK_UPDATE_MAX_ITEMS = 200;
+
+/**
+ * One patch applied to many items atomically. Title, body, and parent are
+ * deliberately absent: those are per-item edits, and a bulk rename or reparent
+ * is far more likely a mistake than an intent. Labels are expressed as deltas
+ * so a bulk "add label" never erases the labels an item already had.
+ */
+export const bulkUpdateItemsInputSchema = z.strictObject({
+  ids: z.array(positiveIdSchema).min(1).max(BULK_UPDATE_MAX_ITEMS),
+  patch: z
+    .strictObject({
+      status: workStatusSchema.optional(),
+      priority: prioritySchema.optional(),
+      assigneeId: positiveIdSchema.nullable().optional(),
+      type: workItemTypeSchema.optional(),
+      dueDate: dueDateSchema.nullable().optional(),
+      estimate: estimateSchema.nullable().optional(),
+      addLabels: z.array(labelNameSchema).max(20).optional(),
+      removeLabels: z.array(labelNameSchema).max(20).optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update."),
+});
+
+export interface BulkUpdateResult {
+  readonly updated: readonly { readonly id: number; readonly changedFields: readonly string[] }[];
+}
+
+export const updateCommentInputSchema = z.strictObject({ body: commentBodySchema });
 
 export const addCommentInputSchema = z.strictObject({ body: commentBodySchema });
 
@@ -147,6 +199,52 @@ export const renameParticipantInputSchema = z.strictObject({ name: handleSchema 
 
 export const createLabelInputSchema = z.strictObject({ name: labelNameSchema, color: colorSchema });
 
+export const updateLabelInputSchema = z
+  .strictObject({ name: labelNameSchema.optional(), color: colorSchema.optional() })
+  .refine((value) => Object.keys(value).length > 0, "Provide at least one field to update.");
+
+export const insightsInputSchema = z.strictObject({
+  /** The caller's local calendar date; due-date buckets are relative to it. */
+  today: dueDateSchema.optional(),
+});
+
+/** Weeks of created/closed throughput the insights read returns. */
+export const INSIGHT_WEEKS = 8;
+const INSIGHT_ITEM_LIMIT = 25;
+const INSIGHT_ACTIVITY_LIMIT = 30;
+
+export interface InsightsDto {
+  readonly today: string;
+  readonly totals: {
+    readonly total: number;
+    readonly open: number;
+    readonly todo: number;
+    readonly doing: number;
+    readonly blocked: number;
+    readonly done: number;
+    readonly openPoints: number;
+    readonly donePoints: number;
+    readonly unassignedOpen: number;
+    readonly overdue: number;
+    readonly dueThisWeek: number;
+  };
+  readonly byType: readonly { readonly type: WorkItemType; readonly open: number; readonly done: number }[];
+  readonly byPriority: readonly { readonly priority: Priority; readonly open: number }[];
+  readonly byAssignee: readonly {
+    readonly assignee: { readonly id: number; readonly name: string; readonly kind: "human" | "agent" } | null;
+    readonly todo: number;
+    readonly doing: number;
+    readonly blocked: number;
+    readonly points: number;
+  }[];
+  readonly byLabel: readonly { readonly label: LabelDto; readonly open: number }[];
+  /** Oldest week first; `weekStart` is the Monday (UTC) that opens the week. */
+  readonly throughput: readonly { readonly weekStart: string; readonly created: number; readonly closed: number }[];
+  readonly overdueItems: readonly ItemDto[];
+  readonly dueSoonItems: readonly ItemDto[];
+  readonly activity: readonly (HistoryEntryDto & { readonly itemTitle: string })[];
+}
+
 export const listItemsFilterSchema = z.strictObject({
   status: workStatusSchema.optional(),
   type: workItemTypeSchema.optional(),
@@ -154,6 +252,7 @@ export const listItemsFilterSchema = z.strictObject({
   unassigned: z.boolean().optional(),
   labelName: labelNameSchema.optional(),
   q: z.string().max(256).optional(),
+  dueBefore: dueDateSchema.optional(),
   limit: z.number().int().min(1).max(100).optional().default(50),
   cursor: z.string().max(512).optional(),
 });
@@ -277,6 +376,7 @@ export class WorkboardService {
       ...(parsed.unassigned !== undefined ? { unassigned: parsed.unassigned } : {}),
       ...(labelId !== undefined ? { labelId } : {}),
       ...(parsed.q !== undefined ? { q: parsed.q } : {}),
+      ...(parsed.dueBefore !== undefined ? { dueBefore: parsed.dueBefore } : {}),
       limit: parsed.limit,
       cursor: parsed.cursor ?? null,
     });
@@ -309,6 +409,13 @@ export class WorkboardService {
       })),
       nextCursor: result.nextCursor,
     };
+  }
+
+  getParticipant(actor: Actor, participantId: number): ParticipantDto {
+    void actor;
+    const row = getParticipantById(this.db, participantId);
+    if (row === null) throw new NotFoundError("Participant", participantId);
+    return toParticipantDto(row);
   }
 
   listParticipants(actor: Actor): readonly ParticipantDto[] {
@@ -356,6 +463,8 @@ export class WorkboardService {
         closedAt: null,
         parentId,
         workItemType: type,
+        dueDate: parsed.dueDate ?? null,
+        estimate: parsed.estimate ?? null,
       });
       if (labels.length > 0) setItemLabels(this.db, row.id, labels.map((label) => label.id));
       replaceItemMentions(this.db, row.id, this.mentionIds(parsed.body), now);
@@ -377,132 +486,185 @@ export class WorkboardService {
   updateItem(actor: Actor, itemId: number, patch: unknown): UpdateItemResult {
     const parsed = parseInput(updateItemInputSchema, patch);
     const now = this.clock.now();
-
-    const changedFields = writeTransaction(this.db, () => {
-      const current = getItemById(this.db, itemId);
-      if (current === null) throw new NotFoundError("item", itemId);
-
-      const changes: { fields: ItemColumnChanges; entries: HistoryDraft[] } = {
-        fields: {},
-        entries: [],
-      };
-      const changed: string[] = [];
-      const nextParent = parsed.parentId !== undefined
-        ? this.resolveOptionalParent(parsed.parentId, itemId)
-        : current.parent_id;
-      const nextType = parsed.type ?? current.work_item_type;
-      if (nextType === "task" && nextParent === null) {
-        throw new ValidationError("A Task must have a parent.");
-      }
-
-      if (parsed.title !== undefined && parsed.title !== current.title) {
-        changes.fields.title = parsed.title;
-        changed.push("title");
-        changes.entries.push({ field: "title", oldValue: current.title, newValue: parsed.title });
-      }
-      if (parsed.body !== undefined && parsed.body !== current.body) {
-        changes.fields.body = parsed.body;
-        changed.push("body");
-        changes.entries.push({ field: "body", oldValue: current.body, newValue: parsed.body });
-      }
-      if (parsed.status !== undefined && parsed.status !== current.status) {
-        changes.fields.status = parsed.status;
-        changes.fields.closedAt = statusTimestamps(current.status, parsed.status, current.closed_at, now).closedAt;
-        changed.push("status");
-        changes.entries.push({ field: "status", oldValue: current.status, newValue: parsed.status });
-      }
-      if (parsed.priority !== undefined && parsed.priority !== current.priority) {
-        changes.fields.priority = parsed.priority;
-        changed.push("priority");
-        changes.entries.push({ field: "priority", oldValue: String(current.priority), newValue: String(parsed.priority) });
-      }
-      if (parsed.assigneeId !== undefined) {
-        // Validate existence here (like createItem) so an unknown id surfaces
-        // as 404 instead of a raw FOREIGN KEY constraint failure (500).
-        const nextAssignee = this.resolveOptionalAssignee(parsed.assigneeId);
-        if (nextAssignee !== current.assignee_id) {
-          changes.fields.assigneeId = nextAssignee;
-          changed.push("assignee");
-          changes.entries.push({
-            field: "assignee",
-            oldValue: this.describeAssignee(current.assignee_id),
-            newValue: this.describeAssignee(nextAssignee),
-          });
-        }
-      }
-      if (parsed.parentId !== undefined && nextParent !== current.parent_id) {
-        changes.fields.parentId = nextParent;
-        changed.push("parent");
-        changes.entries.push({
-          field: "parent",
-          oldValue: this.describeParent(current.parent_id),
-          newValue: this.describeParent(nextParent),
-        });
-      }
-      if (parsed.type !== undefined && nextType !== current.work_item_type) {
-        changes.fields.workItemType = nextType;
-        changed.push("type");
-        changes.entries.push({ field: "type", oldValue: current.work_item_type, newValue: nextType });
-      }
-
-      let labelsChanged = false;
-      if (parsed.labels !== undefined) {
-        const nextLabels = this.resolveLabelNames(parsed.labels ?? []);
-        const currentLabels = listLabelsForItem(this.db, itemId);
-        const currentLabelIds = new Set(currentLabels.map((label) => label.id));
-        const nextIds = nextLabels.map((label) => label.id);
-        const nextIdSet = new Set(nextIds);
-        for (const label of nextLabels) {
-          if (!currentLabelIds.has(label.id)) {
-            changes.entries.push({ field: "label.added", oldValue: null, newValue: label.name });
-          }
-        }
-        for (const existing of currentLabels) {
-          if (!nextIdSet.has(existing.id)) {
-            changes.entries.push({ field: "label.removed", oldValue: existing.name, newValue: null });
-          }
-        }
-        setItemLabels(this.db, itemId, nextIds);
-        labelsChanged = nextIds.length !== currentLabelIds.size ||
-          [...nextIdSet].some((id) => !currentLabelIds.has(id));
-        if (labelsChanged) changed.push("labels");
-      }
-
-      if (parsed.parentId !== undefined && nextParent !== current.parent_id) {
-        // A Task cannot be detached at the database boundary. When one atomic
-        // service patch changes it away from Task and removes its parent, apply
-        // the type first inside this same transaction, then perform the move.
-        if (current.work_item_type === "task" && nextType !== "task" && parsed.type !== undefined) {
-          updateItemRow(this.db, itemId, { workItemType: nextType }, now);
-          delete changes.fields.workItemType;
-        }
-        moveItemInBacklog(this.db, { itemId, parentId: nextParent, beforeId: null });
-        delete changes.fields.parentId;
-      }
-      const hasFieldChanges = changed.length > 0;
-      if (!hasFieldChanges && !labelsChanged) {
-        return []; // No-op: no history, no timestamp churn.
-      }
-
-      updateItemRow(this.db, itemId, changes.fields, now);
-      for (const entry of changes.entries) {
-        appendHistory(this.db, {
-          itemId,
-          actorId: actor.participantId,
-          field: entry.field,
-          oldValue: entry.oldValue,
-          newValue: entry.newValue,
-          createdAt: now,
-        });
-      }
-      if ("body" in parsed) {
-        replaceItemMentions(this.db, itemId, this.mentionIds(parsed.body ?? ""), now);
-      }
-      return changed;
-    });
-
+    const changedFields = writeTransaction(this.db, () => this.applyItemPatch(actor, itemId, parsed, now));
     if (changedFields.length > 0) this.events?.publish("item.updated", itemId);
     return { ...this.getItem(actor, itemId), changedFields };
+  }
+
+  /**
+   * Apply one patch to many items in a single transaction: either every item
+   * changes or none does, so a half-applied bulk edit can never be left behind
+   * by an unknown id or an invalid combination on one row.
+   */
+  bulkUpdateItems(actor: Actor, input: unknown): BulkUpdateResult {
+    const parsed = parseInput(bulkUpdateItemsInputSchema, input);
+    const ids = [...new Set(parsed.ids)];
+    const { addLabels, removeLabels, ...fields } = parsed.patch;
+    const now = this.clock.now();
+    const updated = writeTransaction(this.db, () => {
+      const addIds = new Set(addLabels !== undefined ? this.resolveLabelNames(addLabels).map((label) => label.id) : []);
+      const removeIds = new Set(removeLabels !== undefined ? this.resolveLabelNames(removeLabels).map((label) => label.id) : []);
+      return ids.map((id) => {
+        let patchForItem: ParsedItemPatch = fields;
+        if (addIds.size > 0 || removeIds.size > 0) {
+          if (getItemById(this.db, id) === null) throw new NotFoundError("item", id);
+          const current = listLabelsForItem(this.db, id);
+          const next = current.filter((label) => !removeIds.has(label.id)).map((label) => label.name);
+          const present = new Set(current.map((label) => label.id));
+          for (const name of addLabels ?? []) {
+            const label = getLabelByName(this.db, name);
+            if (label !== null && !present.has(label.id) && !removeIds.has(label.id)) {
+              next.push(label.name);
+              present.add(label.id);
+            }
+          }
+          patchForItem = { ...fields, labels: next };
+        }
+        return { id, changedFields: this.applyItemPatch(actor, id, patchForItem, now) };
+      });
+    });
+    for (const entry of updated) {
+      if (entry.changedFields.length > 0) this.events?.publish("item.updated", entry.id);
+    }
+    return { updated };
+  }
+
+  /** The body of an item update; the caller owns the transaction. */
+  private applyItemPatch(actor: Actor, itemId: number, parsed: ParsedItemPatch, now: string): string[] {
+    const current = getItemById(this.db, itemId);
+    if (current === null) throw new NotFoundError("item", itemId);
+
+    const changes: { fields: ItemColumnChanges; entries: HistoryDraft[] } = {
+      fields: {},
+      entries: [],
+    };
+    const changed: string[] = [];
+    const nextParent = parsed.parentId !== undefined
+      ? this.resolveOptionalParent(parsed.parentId, itemId)
+      : current.parent_id;
+    const nextType = parsed.type ?? current.work_item_type;
+    if (nextType === "task" && nextParent === null) {
+      throw new ValidationError("A Task must have a parent.");
+    }
+
+    if (parsed.title !== undefined && parsed.title !== current.title) {
+      changes.fields.title = parsed.title;
+      changed.push("title");
+      changes.entries.push({ field: "title", oldValue: current.title, newValue: parsed.title });
+    }
+    if (parsed.body !== undefined && parsed.body !== current.body) {
+      changes.fields.body = parsed.body;
+      changed.push("body");
+      changes.entries.push({ field: "body", oldValue: current.body, newValue: parsed.body });
+    }
+    if (parsed.status !== undefined && parsed.status !== current.status) {
+      changes.fields.status = parsed.status;
+      changes.fields.closedAt = statusTimestamps(current.status, parsed.status, current.closed_at, now).closedAt;
+      changed.push("status");
+      changes.entries.push({ field: "status", oldValue: current.status, newValue: parsed.status });
+    }
+    if (parsed.priority !== undefined && parsed.priority !== current.priority) {
+      changes.fields.priority = parsed.priority;
+      changed.push("priority");
+      changes.entries.push({ field: "priority", oldValue: String(current.priority), newValue: String(parsed.priority) });
+    }
+    if (parsed.assigneeId !== undefined) {
+      // Validate existence here (like createItem) so an unknown id surfaces
+      // as 404 instead of a raw FOREIGN KEY constraint failure (500).
+      const nextAssignee = this.resolveOptionalAssignee(parsed.assigneeId);
+      if (nextAssignee !== current.assignee_id) {
+        changes.fields.assigneeId = nextAssignee;
+        changed.push("assignee");
+        changes.entries.push({
+          field: "assignee",
+          oldValue: this.describeAssignee(current.assignee_id),
+          newValue: this.describeAssignee(nextAssignee),
+        });
+      }
+    }
+    if (parsed.parentId !== undefined && nextParent !== current.parent_id) {
+      changes.fields.parentId = nextParent;
+      changed.push("parent");
+      changes.entries.push({
+        field: "parent",
+        oldValue: this.describeParent(current.parent_id),
+        newValue: this.describeParent(nextParent),
+      });
+    }
+    if (parsed.dueDate !== undefined && parsed.dueDate !== current.due_date) {
+      changes.fields.dueDate = parsed.dueDate;
+      changed.push("dueDate");
+      changes.entries.push({ field: "dueDate", oldValue: current.due_date, newValue: parsed.dueDate });
+    }
+    if (parsed.estimate !== undefined && parsed.estimate !== current.estimate) {
+      changes.fields.estimate = parsed.estimate;
+      changed.push("estimate");
+      changes.entries.push({
+        field: "estimate",
+        oldValue: current.estimate === null ? null : String(current.estimate),
+        newValue: parsed.estimate === null ? null : String(parsed.estimate),
+      });
+    }
+    if (parsed.type !== undefined && nextType !== current.work_item_type) {
+      changes.fields.workItemType = nextType;
+      changed.push("type");
+      changes.entries.push({ field: "type", oldValue: current.work_item_type, newValue: nextType });
+    }
+
+    let labelsChanged = false;
+    if (parsed.labels !== undefined) {
+      const nextLabels = this.resolveLabelNames(parsed.labels ?? []);
+      const currentLabels = listLabelsForItem(this.db, itemId);
+      const currentLabelIds = new Set(currentLabels.map((label) => label.id));
+      const nextIds = nextLabels.map((label) => label.id);
+      const nextIdSet = new Set(nextIds);
+      for (const label of nextLabels) {
+        if (!currentLabelIds.has(label.id)) {
+          changes.entries.push({ field: "label.added", oldValue: null, newValue: label.name });
+        }
+      }
+      for (const existing of currentLabels) {
+        if (!nextIdSet.has(existing.id)) {
+          changes.entries.push({ field: "label.removed", oldValue: existing.name, newValue: null });
+        }
+      }
+      setItemLabels(this.db, itemId, nextIds);
+      labelsChanged = nextIds.length !== currentLabelIds.size ||
+        [...nextIdSet].some((id) => !currentLabelIds.has(id));
+      if (labelsChanged) changed.push("labels");
+    }
+
+    if (parsed.parentId !== undefined && nextParent !== current.parent_id) {
+      // A Task cannot be detached at the database boundary. When one atomic
+      // service patch changes it away from Task and removes its parent, apply
+      // the type first inside this same transaction, then perform the move.
+      if (current.work_item_type === "task" && nextType !== "task" && parsed.type !== undefined) {
+        updateItemRow(this.db, itemId, { workItemType: nextType }, now);
+        delete changes.fields.workItemType;
+      }
+      moveItemInBacklog(this.db, { itemId, parentId: nextParent, beforeId: null });
+      delete changes.fields.parentId;
+    }
+    const hasFieldChanges = changed.length > 0;
+    if (!hasFieldChanges && !labelsChanged) {
+      return []; // No-op: no history, no timestamp churn.
+    }
+
+    updateItemRow(this.db, itemId, changes.fields, now);
+    for (const entry of changes.entries) {
+      appendHistory(this.db, {
+        itemId,
+        actorId: actor.participantId,
+        field: entry.field,
+        oldValue: entry.oldValue,
+        newValue: entry.newValue,
+        createdAt: now,
+      });
+    }
+    if ("body" in parsed) {
+      replaceItemMentions(this.db, itemId, this.mentionIds(parsed.body ?? ""), now);
+    }
+    return changed;
   }
 
   deleteItem(actor: Actor, itemId: number): void {
@@ -720,6 +882,189 @@ export class WorkboardService {
       }
       throw error;
     }
+  }
+
+  updateLabel(actor: Actor, labelId: number, input: unknown): LabelDto {
+    void actor;
+    parseInput(positiveIdSchema, labelId);
+    const parsed = parseInput(updateLabelInputSchema, input);
+    const affected = itemIdsWithLabel(this.db, labelId);
+    let row: LabelRow | null;
+    try {
+      row = writeTransaction(this.db, () => {
+        if (getLabelById(this.db, labelId) === null) throw new NotFoundError("label", labelId);
+        return updateLabelRow(this.db, labelId, {
+          ...(parsed.name !== undefined ? { name: parsed.name } : {}),
+          ...(parsed.color !== undefined ? { color: parsed.color } : {}),
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && /UNIQUE constraint/.test(error.message)) {
+        throw new ConflictError("A label with that name already exists.");
+      }
+      throw error;
+    }
+    if (row === null) throw new NotFoundError("label", labelId);
+    this.events?.publish("label.updated", null);
+    for (const itemId of affected) this.events?.publish("item.updated", itemId);
+    return toLabelDto(row);
+  }
+
+  /**
+   * Removes a label everywhere. Each item that carried it records the removal
+   * in its own history, so the change is explained where it is noticed.
+   */
+  deleteLabel(actor: Actor, labelId: number): void {
+    parseInput(positiveIdSchema, labelId);
+    const now = this.clock.now();
+    const affected = writeTransaction(this.db, () => {
+      const label = getLabelById(this.db, labelId);
+      if (label === null) throw new NotFoundError("label", labelId);
+      const itemIds = itemIdsWithLabel(this.db, labelId);
+      for (const itemId of itemIds) {
+        appendHistory(this.db, {
+          itemId,
+          actorId: actor.participantId,
+          field: "label.removed",
+          oldValue: label.name,
+          newValue: null,
+          createdAt: now,
+        });
+        updateItemRow(this.db, itemId, {}, now);
+      }
+      deleteLabelRow(this.db, labelId);
+      return itemIds;
+    });
+    this.events?.publish("label.deleted", null);
+    for (const itemId of affected) this.events?.publish("item.updated", itemId);
+  }
+
+  // --------------------------------------------------------------- comments
+
+  /** Only the author may edit a comment; mentions are re-resolved from the new body. */
+  updateComment(actor: Actor, commentId: number, input: unknown): CommentDto {
+    parseInput(positiveIdSchema, commentId);
+    const parsed = parseInput(updateCommentInputSchema, input);
+    const now = this.clock.now();
+    const itemId = writeTransaction(this.db, () => {
+      const comment = getCommentById(this.db, commentId);
+      if (comment === null) throw new NotFoundError("comment", commentId);
+      if (comment.author_id !== actor.participantId) {
+        throw new ForbiddenError("Only the author can edit a comment.");
+      }
+      if (comment.body === parsed.body) return null;
+      updateCommentBody(this.db, commentId, parsed.body, now);
+      const mentioned = this.resolveMentionParticipants(parsed.body);
+      replaceCommentMentions(this.db, comment.item_id, commentId, mentioned.map((p) => p.id), now);
+      return comment.item_id;
+    });
+    if (itemId !== null) this.events?.publish("comment.updated", itemId);
+    return toCommentDto(listJoinedComment(this.db, commentId));
+  }
+
+  /** Only the author may delete a comment; its mentions and attachments cascade. */
+  deleteComment(actor: Actor, commentId: number): void {
+    parseInput(positiveIdSchema, commentId);
+    const itemId = writeTransaction(this.db, () => {
+      const comment = getCommentById(this.db, commentId);
+      if (comment === null) throw new NotFoundError("comment", commentId);
+      if (comment.author_id !== actor.participantId) {
+        throw new ForbiddenError("Only the author can delete a comment.");
+      }
+      deleteCommentRow(this.db, commentId);
+      return comment.item_id;
+    });
+    this.events?.publish("comment.deleted", itemId);
+    void this.drainBlobDeletions().catch(() => {});
+  }
+
+  // --------------------------------------------------------------- insights
+
+  insights(actor: Actor, input: unknown = {}): InsightsDto {
+    void actor;
+    const parsed = parseInput(insightsInputSchema, input);
+    const now = this.clock.now();
+    const today = parsed.today ?? now.slice(0, 10);
+    const weekAhead = addDays(today, 7);
+
+    const statusType = countsByStatusAndType(this.db);
+    const sum = (predicate: (row: (typeof statusType)[number]) => boolean, pick: (row: (typeof statusType)[number]) => number) =>
+      statusType.filter(predicate).reduce((total, row) => total + pick(row), 0);
+    const byStatus = (status: WorkStatus) => sum((row) => row.status === status, (row) => row.count);
+
+    const load = openLoadByAssignee(this.db);
+    const labelRows = openCountsByLabel(this.db);
+    const priorityRows = openCountsByPriority(this.db);
+    const mapItems = (rows: ReturnType<typeof openItemsDueBetween>) => {
+      const labelMap = labelsForItems(this.db, rows.map((row) => row.id));
+      return rows.map((row) => toItemDto(row, toLabelDtos(labelMap.get(row.id) ?? [])));
+    };
+
+    // Weekly buckets: Monday-start UTC weeks, oldest first, ending with the current week.
+    const currentWeek = mondayOf(now.slice(0, 10));
+    const weeks = Array.from({ length: INSIGHT_WEEKS }, (_, index) => addDays(currentWeek, (index - (INSIGHT_WEEKS - 1)) * 7));
+    const firstWeek = weeks[0] ?? currentWeek;
+    const lifecycle = lifecycleTimestampsSince(this.db, `${firstWeek}T00:00:00.000Z`);
+    const bucket = (instants: readonly string[]) => {
+      const counts = new Map<string, number>();
+      for (const instant of instants) {
+        const week = mondayOf(instant.slice(0, 10));
+        counts.set(week, (counts.get(week) ?? 0) + 1);
+      }
+      return counts;
+    };
+    const created = bucket(lifecycle.created);
+    const closed = bucket(lifecycle.closed);
+
+    return {
+      today,
+      totals: {
+        total: sum(() => true, (row) => row.count),
+        open: sum((row) => row.status !== "done", (row) => row.count),
+        todo: byStatus("todo"),
+        doing: byStatus("doing"),
+        blocked: byStatus("blocked"),
+        done: byStatus("done"),
+        openPoints: sum((row) => row.status !== "done", (row) => row.points ?? 0),
+        donePoints: sum((row) => row.status === "done", (row) => row.points ?? 0),
+        unassignedOpen: load
+          .filter((row) => row.assignee_id === null)
+          .reduce((total, row) => total + row.todo + row.doing + row.blocked, 0),
+        overdue: countOpenItemsDueBetween(this.db, "", today),
+        dueThisWeek: countOpenItemsDueBetween(this.db, today, weekAhead),
+      },
+      byType: (["feature", "user_story", "bug", "task"] as const).map((type) => ({
+        type,
+        open: sum((row) => row.work_item_type === type && row.status !== "done", (row) => row.count),
+        done: sum((row) => row.work_item_type === type && row.status === "done", (row) => row.count),
+      })),
+      byPriority: ([0, 1, 2, 3] as const).map((priority) => ({
+        priority,
+        open: priorityRows.find((row) => row.priority === priority)?.count ?? 0,
+      })),
+      byAssignee: load.map((row) => ({
+        assignee:
+          row.assignee_id !== null && row.name !== null && row.kind !== null
+            ? { id: row.assignee_id, name: row.name, kind: row.kind }
+            : null,
+        todo: row.todo,
+        doing: row.doing,
+        blocked: row.blocked,
+        points: row.points ?? 0,
+      })),
+      byLabel: labelRows.map((row) => ({ label: toLabelDto(row), open: row.count })),
+      throughput: weeks.map((weekStart) => ({
+        weekStart,
+        created: created.get(weekStart) ?? 0,
+        closed: closed.get(weekStart) ?? 0,
+      })),
+      overdueItems: mapItems(openItemsDueBetween(this.db, "", today, INSIGHT_ITEM_LIMIT)),
+      dueSoonItems: mapItems(openItemsDueBetween(this.db, today, weekAhead, INSIGHT_ITEM_LIMIT)),
+      activity: recentActivity(this.db, INSIGHT_ACTIVITY_LIMIT).map((row) => ({
+        ...toHistoryEntryDto(row),
+        itemTitle: row.item_title,
+      })),
+    };
   }
 
   // ------------------------------------------------------------ attachments
@@ -965,10 +1310,24 @@ function toLabelDtos(rows: readonly LabelRow[]): LabelDto[] {
 function listJoinedComment(db: Database, commentId: number): Parameters<typeof toCommentDto>[0] {
   const row = db
     .query(
-      "SELECT c.id, c.item_id, c.author_id, c.body, c.created_at, p.name AS author_name, p.kind AS author_kind " +
+      "SELECT c.id, c.item_id, c.author_id, c.body, c.created_at, c.edited_at, p.name AS author_name, p.kind AS author_kind " +
         "FROM comments c JOIN participants p ON p.id = c.author_id WHERE c.id = ?",
     )
     .get(commentId);
   if (row === null) throw new NotFoundError("comment", commentId);
   return row as Parameters<typeof toCommentDto>[0];
+}
+
+/** Shift a YYYY-MM-DD date by whole days (UTC calendar arithmetic). */
+function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+/** The Monday that opens the ISO week containing `date`. */
+function mondayOf(date: string): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  const offset = (value.getUTCDay() + 6) % 7;
+  return addDays(date, -offset);
 }

@@ -28,7 +28,7 @@ const FIRST_BACKLOG_POSITION = 0;
 
 /** Item columns returned by every plain item read. */
 const ITEM_COLUMNS_SQL =
-  "id, title, body, status, priority, assignee_id, created_by, created_at, updated_at, closed_at, parent_id, work_item_type, backlog_position";
+  "id, title, body, status, priority, assignee_id, created_by, created_at, updated_at, closed_at, parent_id, work_item_type, backlog_position, due_date, estimate";
 
 export interface ItemRow {
   readonly id: number;
@@ -44,6 +44,8 @@ export interface ItemRow {
   readonly parent_id: number | null;
   readonly work_item_type: WorkItemType;
   readonly backlog_position: number;
+  readonly due_date: string | null;
+  readonly estimate: number | null;
 }
 
 /** Item row joined with assignee identity and comment count. */
@@ -159,6 +161,8 @@ export function createItem(
     readonly workItemType: WorkItemType;
     /** Defaults to the end of the sibling list. */
     readonly backlogPosition?: number;
+    readonly dueDate?: string | null;
+    readonly estimate?: number | null;
   },
 ): ItemRow {
   const workItemType = requireWorkItemType(input.workItemType);
@@ -168,8 +172,8 @@ export function createItem(
       : requireBacklogPosition(input.backlogPosition);
   const row = db
     .query(
-      "INSERT INTO items (title, body, status, priority, assignee_id, created_by, created_at, updated_at, closed_at, parent_id, work_item_type, backlog_position) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+      "INSERT INTO items (title, body, status, priority, assignee_id, created_by, created_at, updated_at, closed_at, parent_id, work_item_type, backlog_position, due_date, estimate) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
         `RETURNING ${ITEM_COLUMNS_SQL}`,
     )
     .get(
@@ -185,6 +189,8 @@ export function createItem(
       input.parentId,
       workItemType,
       backlogPosition,
+      input.dueDate ?? null,
+      input.estimate ?? null,
     );
   return row as ItemRow;
 }
@@ -206,6 +212,8 @@ export interface ItemListFilter {
   readonly unassigned?: boolean;
   readonly labelId?: number;
   readonly q?: string;
+  /** Unfinished items whose due date is strictly before this date. */
+  readonly dueBefore?: string;
   readonly parentId?: number | null;
   /** Inclusive lower/upper bounds on the sibling backlog position. */
   readonly minBacklogPosition?: number;
@@ -259,6 +267,10 @@ export function listItems(
     const pattern = `%${filter.q.replace(/[\\%_]/g, "\\$&")}%`;
     conditions.push("(items.title LIKE ? ESCAPE '\\' OR items.body LIKE ? ESCAPE '\\')");
     params.push(pattern, pattern);
+  }
+  if (filter.dueBefore !== undefined) {
+    conditions.push("items.due_date IS NOT NULL AND items.due_date < ? AND items.status <> 'done'");
+    params.push(filter.dueBefore);
   }
   if (filter.parentId !== undefined) {
     if (filter.parentId === null) conditions.push("items.parent_id IS NULL");
@@ -370,6 +382,9 @@ export interface ItemColumnChanges {
   parentId?: number | null;
   workItemType?: WorkItemType;
   backlogPosition?: number;
+  // Key presence means "set", including null to clear.
+  dueDate?: string | null;
+  estimate?: number | null;
 }
 
 const ITEM_COLUMNS: Readonly<Record<string, string>> = {
@@ -382,6 +397,8 @@ const ITEM_COLUMNS: Readonly<Record<string, string>> = {
   parentId: "parent_id",
   workItemType: "work_item_type",
   backlogPosition: "backlog_position",
+  dueDate: "due_date",
+  estimate: "estimate",
 };
 
 /** Rejects out-of-domain values before they reach the CHECK constraints. */

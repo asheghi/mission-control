@@ -11,6 +11,7 @@ export interface RawItemQuery {
   readonly assignee?: string | undefined;
   readonly label?: string | undefined;
   readonly q?: string | undefined;
+  readonly dueBefore?: string | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
 }
@@ -47,6 +48,7 @@ export function resolveItemQuery(service: WorkboardService, actor: Actor, raw: R
 
   if (raw.label !== undefined) filter.labelName = raw.label;
   if (raw.q !== undefined) filter.q = raw.q;
+  if (raw.dueBefore !== undefined) filter.dueBefore = raw.dueBefore;
   if (raw.limit !== undefined) filter.limit = raw.limit;
   if (raw.cursor !== undefined) filter.cursor = raw.cursor;
 

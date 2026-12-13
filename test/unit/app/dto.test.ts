@@ -40,6 +40,8 @@ describe("dto mappers", () => {
       parent_id: null,
       work_item_type: "bug",
       backlog_position: 4,
+      due_date: "2026-03-01",
+      estimate: 5,
       assignee_name: "bot",
       assignee_kind: "agent",
       comment_count: 2,
@@ -52,6 +54,8 @@ describe("dto mappers", () => {
     expect(dto.type).toBe("bug");
     expect(dto.backlogPosition).toBe(4);
     expect(dto.closedAt).toBeNull();
+    expect(dto.dueDate).toBe("2026-03-01");
+    expect(dto.estimate).toBe(5);
 
     const unassigned = toItemDto({ ...row, assignee_id: null, assignee_name: null, assignee_kind: null }, []);
     expect(unassigned.assignee).toBeNull();
@@ -68,6 +72,7 @@ describe("dto mappers", () => {
       author_kind: "human",
     };
     expect(toCommentDto(comment).author).toEqual({ id: 1, name: "alice", kind: "human" });
+    expect(toCommentDto(comment).editedAt).toBeNull();
 
     const history: HistoryJoinedRow = {
       id: 7,

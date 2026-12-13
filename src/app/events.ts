@@ -12,11 +12,15 @@ export type WorkboardEventType =
   | "item.updated"
   | "item.deleted"
   | "comment.created"
+  | "comment.updated"
+  | "comment.deleted"
   | "attachment.created"
   | "attachment.deleted"
   | "participant.created"
   | "participant.updated"
-  | "label.created";
+  | "label.created"
+  | "label.updated"
+  | "label.deleted";
 
 export interface WorkboardEvent {
   readonly id: string;

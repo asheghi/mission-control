@@ -69,3 +69,37 @@ export function setItemLabels(db: Database, itemId: number, labelIds: readonly n
     insert.run(itemId, labelId);
   }
 }
+
+export function updateLabel(
+  db: Database,
+  id: number,
+  changes: { readonly name?: string; readonly color?: string },
+): LabelRow | null {
+  const sets: string[] = [];
+  const params: string[] = [];
+  if (changes.name !== undefined) {
+    sets.push("name = ?");
+    params.push(changes.name);
+  }
+  if (changes.color !== undefined) {
+    sets.push("color = ?");
+    params.push(changes.color);
+  }
+  if (sets.length === 0) return getLabelById(db, id);
+  const row = db
+    .query(`UPDATE labels SET ${sets.join(", ")} WHERE id = ? RETURNING id, name, color, created_at`)
+    .get(...params, id);
+  return (row as LabelRow | null) ?? null;
+}
+
+/** Deletes the label; its item assignments go with it by cascade. */
+export function deleteLabel(db: Database, id: number): boolean {
+  return db.query("DELETE FROM labels WHERE id = ?").run(id).changes > 0;
+}
+
+/** Item ids currently carrying a label, read before a delete so events can fan out. */
+export function itemIdsWithLabel(db: Database, labelId: number): number[] {
+  return (db.query("SELECT item_id FROM item_labels WHERE label_id = ?").all(labelId) as { item_id: number }[]).map(
+    (row) => row.item_id,
+  );
+}

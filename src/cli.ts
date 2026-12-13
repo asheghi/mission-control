@@ -233,7 +233,7 @@ function runInit(ctx: CommandContext, rest: readonly string[]): number {
 }
 
 function runAdd(ctx: CommandContext, rest: readonly string[]): number {
-  const args = parseArgs(rest, new Set(["body", "priority", "labels", "assignee", "type", "parent"]));
+  const args = parseArgs(rest, new Set(["body", "priority", "labels", "assignee", "type", "parent", "due", "estimate"]));
   const title = args.positionals[0];
   if (title === undefined || title.length === 0) fail("a title is required: workboard add <title>");
 
@@ -250,6 +250,8 @@ function runAdd(ctx: CommandContext, rest: readonly string[]): number {
       ...(value(args, "parent") !== undefined ? { parentId: Number(value(args, "parent")) } : {}),
       ...(value(args, "assignee") !== undefined ? { assigneeId: resolveAssigneeArg(service, actor, value(args, "assignee")) } : {}),
       ...(labelsRaw !== undefined ? { labels: ensureLabels(service, actor, labelsRaw) } : {}),
+      ...(value(args, "due") !== undefined ? { dueDate: value(args, "due") } : {}),
+      ...(value(args, "estimate") !== undefined ? { estimate: Number(value(args, "estimate")) } : {}),
     });
     if (flag(ctx.globalArgs, "json")) printJson(detail);
     else console.log(`Created item #${detail.item.id}: ${detail.item.title}`);
@@ -288,7 +290,7 @@ function resolveAssigneeArg(service: WorkboardService, actor: Actor, raw: string
 }
 
 function runList(ctx: CommandContext, rest: readonly string[]): number {
-  const args = parseArgs(rest, new Set(["status", "type", "assignee", "label", "q", "limit", "cursor"]));
+  const args = parseArgs(rest, new Set(["status", "type", "assignee", "label", "q", "limit", "cursor", "due-before"]));
   const db = openInitializedDb(ctx);
   try {
     const service = new WorkboardService(db);
@@ -299,6 +301,7 @@ function runList(ctx: CommandContext, rest: readonly string[]): number {
       ...(value(args, "assignee") !== undefined ? { assignee: value(args, "assignee") } : {}),
       ...(value(args, "label") !== undefined ? { label: value(args, "label") } : {}),
       ...(value(args, "q") !== undefined ? { q: value(args, "q") } : {}),
+      ...(value(args, "due-before") !== undefined ? { dueBefore: value(args, "due-before") } : {}),
       ...(value(args, "limit") !== undefined ? { limit: Number(value(args, "limit")) } : {}),
       ...(value(args, "cursor") !== undefined ? { cursor: value(args, "cursor") } : {}),
     };
@@ -310,7 +313,8 @@ function runList(ctx: CommandContext, rest: readonly string[]): number {
       for (const item of result.items) {
         const assignee = item.assignee === null ? "" : ` @${item.assignee.name}`;
         const labels = item.labels.length > 0 ? ` [${item.labels.map((label) => label.name).join(", ")}]` : "";
-        console.log(`#${item.id} [${item.type}] [${item.status}] (P${item.priority}) ${item.title}${assignee}${labels}`);
+        const due = item.dueDate === null ? "" : ` due ${item.dueDate}`;
+        console.log(`#${item.id} [${item.type}] [${item.status}] (P${item.priority}) ${item.title}${assignee}${labels}${due}`);
       }
       if (result.nextCursor !== null) {
         console.log(`— next page: --cursor ${result.nextCursor}`);
@@ -344,6 +348,8 @@ function runView(ctx: CommandContext, rest: readonly string[]): number {
     if (item.assignee !== null) meta.push(`assignee: @${item.assignee.name}`);
     if (item.labels.length > 0) meta.push(`labels: ${item.labels.map((label) => label.name).join(", ")}`);
     meta.push(`created by #${item.createdBy}`);
+    if (item.dueDate !== null) meta.push(`due: ${item.dueDate}`);
+    if (item.estimate !== null) meta.push(`estimate: ${item.estimate}`);
     if (item.closedAt !== null) meta.push(`closed: ${item.closedAt}`);
     if (meta.length > 0) console.log(meta.join(" | "));
     if (detail.parent !== null) console.log(`  parent: #${detail.parent.id} ${detail.parent.title}`);
@@ -372,7 +378,7 @@ function runView(ctx: CommandContext, rest: readonly string[]): number {
 }
 
 function runUpdate(ctx: CommandContext, rest: readonly string[]): number {
-  const args = parseArgs(rest, new Set(["title", "body", "status", "priority", "assignee", "labels", "type", "parent"]));
+  const args = parseArgs(rest, new Set(["title", "body", "status", "priority", "assignee", "labels", "type", "parent", "due", "estimate"]));
   const id = Number(args.positionals[0]);
   if (!Number.isInteger(id) || id <= 0) fail("an item id is required: workboard update <id> [fields]");
   const patch: Record<string, unknown> = {};
@@ -383,6 +389,10 @@ function runUpdate(ctx: CommandContext, rest: readonly string[]): number {
   if (value(args, "type") !== undefined) patch.type = value(args, "type");
   if (value(args, "parent") !== undefined) patch.parentId = Number(value(args, "parent"));
   if (flag(args, "detach")) patch.parentId = null;
+  const due = value(args, "due");
+  if (due !== undefined) patch.dueDate = due === "none" ? null : due;
+  const estimate = value(args, "estimate");
+  if (estimate !== undefined) patch.estimate = estimate === "none" ? null : Number(estimate);
   if (flag(args, "unassign")) patch.assigneeId = null;
   else if (value(args, "assignee") !== undefined) {
     const db = openInitializedDb(ctx);
@@ -1063,10 +1073,10 @@ function printUsage(): void {
       "",
       "Commands:",
       "  init [--admin <name>]      Create data dir, database, and the default human participant (default: admin); prints its access token once unless --hide-token",
-      "  add <title> [options]       Create an item (--type --parent --body --priority --labels --assignee)",
-      "  list [filters]              List items (--type --status --assignee --label --q --limit --cursor)",
+      "  add <title> [options]       Create an item (--type --parent --body --priority --labels --assignee --due --estimate)",
+      "  list [filters]              List items (--type --status --assignee --label --q --due-before --limit --cursor)",
       "  view <id>                   Show one item with relationships, comments, and history",
-      "  update <id> [fields]        Patch fields (--type --parent --detach and existing fields)",
+      "  update <id> [fields]        Patch fields (--type --parent --detach --due <date|none> --estimate <n|none> and existing fields)",
       "  comment <id> <text>         Comment on an item (@name mentions notify)",
       "  relationship <action> ...  Add, remove, or list item relationships",
       "  reorder <id> [options]      Move item (--parent <id|root> --before <id|end>)",

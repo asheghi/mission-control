@@ -7,6 +7,12 @@ import { ViewHost } from "./ViewHost";
 import { safeErrorMessage } from "./safe-error";
 import { applyThemePreference, readThemePreference, resolvedTheme as getResolvedTheme, saveThemePreference, systemTheme, THEME_STORAGE_KEY, type ResolvedTheme, type ThemePreference } from "../theme";
 import type { ComponentViewDefinition, EventStreamHandle, LiveController, ViewRoute } from "./types";
+import { itemCreated, openCommandPalette, openCreateItem } from "../lib/bus";
+import { refreshDirectory, resetDirectory, useDirectory } from "../lib/directory";
+import { Avatar, Button, Dialog, DropdownMenu, Icon, Kbd, Toaster, type IconName } from "../ui";
+import { CommandPalette, type PaletteAction } from "./CommandPalette";
+import { CreateItemDialog } from "./CreateItemDialog";
+import { LabelsDialog } from "./LabelsDialog";
 
 interface ThemeControlProps {
   theme: ResolvedTheme;
@@ -21,31 +27,42 @@ function ThemeControl({ theme, onToggle }: ThemeControlProps) {
   const nextTheme = theme === "dark" ? "light" : "dark";
   const label = `Switch to ${nextTheme} theme`;
   return (
-    <button
-      type="button"
-      class="theme-toggle"
-      aria-label={label}
-      aria-pressed={theme === "dark"}
-      title={label}
-      onClick={onToggle}
-    >
-      {theme === "dark" ? (
-        <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42" />
-        </svg>
-      ) : (
-        <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M20.6 15.2A8.5 8.5 0 0 1 8.8 3.4 8.5 8.5 0 1 0 20.6 15.2Z" />
-        </svg>
-      )}
-    </button>
+    <Button variant="ghost" size="icon-sm" class="theme-toggle" aria-label={label} aria-pressed={theme === "dark"} title={label} onClick={onToggle}>
+      <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
+    </Button>
   );
+}
+
+const NAV_ICONS: Readonly<Record<string, IconName>> = {
+  backlog: "backlog",
+  board: "board",
+  list: "list",
+  mine: "inbox",
+  insights: "chart",
+};
+
+const NAV_SHORTCUTS: Readonly<Record<string, string>> = {
+  backlog: "G B",
+  board: "G K",
+  list: "G L",
+  mine: "G M",
+  insights: "G I",
+};
+
+const SHORTCUT_GROUPS: readonly { title: string; keys: readonly [string, string][] }[] = [
+  { title: "Global", keys: [["Ctrl K  or  /", "Open the command palette"], ["C", "Create a work item"], ["?", "Show keyboard shortcuts"], ["Esc", "Close a dialog or menu"]] },
+  { title: "Navigation", keys: [["G then B", "Backlog"], ["G then K", "Board"], ["G then L", "All work"], ["G then M", "My work"], ["G then I", "Insights"]] },
+  { title: "Forms", keys: [["Ctrl Enter", "Submit (new item, comment)"], ["↑ ↓ Enter", "Choose in any picker"]] },
+];
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 function validCurrentHash(): string {
   const candidate = location.hash;
-  if (candidate === "#/board" || candidate === "#/backlog" || /^#\/mine(?:\?.*)?$/.test(candidate) || /^#\/list(?:\?.*)?$/.test(candidate) || /^#\/item\/[1-9]\d*$/.test(candidate)) {
+  if (candidate === "#/board" || candidate === "#/backlog" || candidate === "#/insights" || /^#\/mine(?:\?.*)?$/.test(candidate) || /^#\/list(?:\?.*)?$/.test(candidate) || /^#\/item\/[1-9]\d*$/.test(candidate)) {
     return candidate;
   }
   return "#/backlog";
@@ -100,25 +117,28 @@ function Login({ onSignedIn, theme, onToggle }: LoginProps) {
         </div>
         <ThemeControl theme={theme} onToggle={onToggle} />
       </div>
-      <form class="card login" onSubmit={submit}>
+      <form class="ui-card login" onSubmit={submit}>
         <div class="login-heading">
-          <p class="eyebrow">Operational workspace</p>
-          <h1>Sign in to your workboard</h1>
-          <p>Use the access token issued for your participant account.</p>
+          <span class="login-icon"><Icon name="layers" size={20} /></span>
+          <h1>Sign in to MissionControl</h1>
+          <p>Paste the access token issued for your participant.</p>
         </div>
-        <label for="api-token">Access token</label>
-        <input
-          id="api-token"
-          ref={inputRef}
-          type="password"
-          name="api-token"
-          placeholder="Paste your token…"
-          autoComplete="off"
-          spellcheck={false}
-        />
-        <div class="login-help">Need access? Ask an administrator to create a participant token.</div>
+        <div class="ui-field">
+          <label class="ui-label" for="api-token">Access token</label>
+          <input
+            id="api-token"
+            ref={inputRef}
+            class="ui-input"
+            type="password"
+            name="api-token"
+            placeholder="wb_…"
+            autoComplete="off"
+            spellcheck={false}
+          />
+          <p class="ui-field-hint">Need access? Ask an administrator for a participant token.</p>
+        </div>
         <div ref={errorRef} class="error" role="alert" aria-live="assertive" tabIndex={-1}>{error}</div>
-        <button class="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button class="ui-btn ui-btn-default ui-btn-size-default primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>
     </div>
   );
@@ -190,6 +210,7 @@ export function AppShell() {
 
   const authenticationFailed = useCallback(() => {
     api.setToken(null);
+    resetDirectory();
     stopLiveFeed();
     setSignedIn(false);
   }, [stopLiveFeed]);
@@ -205,9 +226,13 @@ export function AppShell() {
           // in the same refresh set as item and comment changes.
           if (
             event.event.startsWith("item.") ||
-            event.event === "comment.created" ||
+            event.event.startsWith("comment.") ||
             event.event.startsWith("attachment.")
           ) {
+            liveRefresh.viewEvent();
+          }
+          if (event.event.startsWith("label.") || event.event.startsWith("participant.")) {
+            void refreshDirectory();
             liveRefresh.viewEvent();
           }
         },
@@ -292,6 +317,99 @@ export function AppShell() {
     );
   }
 
+  return (
+    <SignedInLayout
+      hash={hash}
+      navEntries={navEntries}
+      active={nav.active}
+      live={live}
+      theme={activeTheme}
+      onToggleTheme={toggleTheme}
+      onSignOut={authenticationFailed}
+      onRefresh={() => refreshViewRef.current()}
+    >
+      <ViewHost
+        key={hash}
+        view={route.view}
+        params={route.params}
+        refreshGeneration={refreshGeneration}
+        onAuthenticationFailure={authenticationFailed}
+      />
+    </SignedInLayout>
+  );
+}
+
+interface NavEntry extends ComponentViewDefinition {
+  readonly name: string;
+}
+
+interface SignedInLayoutProps {
+  hash: string;
+  navEntries: readonly NavEntry[];
+  active: readonly boolean[];
+  live: ReturnType<typeof liveIndicatorState>;
+  theme: ResolvedTheme;
+  onToggleTheme: () => void;
+  onSignOut: () => void;
+  onRefresh: () => void;
+  children: preact.ComponentChildren;
+}
+
+function SignedInLayout({ hash, navEntries, active, live, theme, onToggleTheme, onSignOut, onRefresh, children }: SignedInLayoutProps) {
+  const directory = useDirectory();
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => { void refreshDirectory(); }, []);
+  useEffect(() => itemCreated.listen(() => onRefresh()), [onRefresh]);
+  useEffect(() => setMobileNavOpen(false), [hash]);
+
+  // Global keyboard shortcuts. Single keys are ignored while typing; the
+  // palette chord works everywhere. "g" opens a 1.2 s window for a second key.
+  useEffect(() => {
+    let pendingG = 0;
+    const goto: Record<string, string> = { b: "#/backlog", k: "#/board", l: "#/list", m: "#/mine", i: "#/insights" };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openCommandPalette();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      if (isTypingTarget(event.target) || document.querySelector("dialog[open], .ui-popover:popover-open") !== null) return;
+      const key = event.key.toLowerCase();
+      if (pendingG > Date.now()) {
+        pendingG = 0;
+        const target = goto[key];
+        if (target !== undefined) { event.preventDefault(); location.hash = target; }
+        return;
+      }
+      if (key === "g") { pendingG = Date.now() + 1200; return; }
+      if (key === "c") { event.preventDefault(); openCreateItem(); return; }
+      if (key === "/") { event.preventDefault(); openCommandPalette(); return; }
+      if (event.key === "?") { event.preventDefault(); setShortcutsOpen(true); }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const navigation: PaletteAction[] = navEntries.map((entry) => ({
+    id: `nav-${entry.name}`,
+    label: `Go to ${entry.title}`,
+    icon: NAV_ICONS[entry.name] ?? "arrowRight",
+    ...(NAV_SHORTCUTS[entry.name] !== undefined ? { shortcut: NAV_SHORTCUTS[entry.name] } : {}),
+    run: () => { location.hash = entry.href; },
+  }));
+  const actions: PaletteAction[] = [
+    { id: "create", label: "Create work item", icon: "plus", shortcut: "C", keywords: "new add", run: () => openCreateItem() },
+    { id: "labels", label: "Manage labels", icon: "tag", keywords: "tags", run: () => setLabelsOpen(true) },
+    { id: "overdue", label: "Show overdue work", icon: "clock", keywords: "late due", run: () => { location.hash = "#/list?due=overdue"; } },
+    { id: "theme", label: `Switch to ${theme === "dark" ? "light" : "dark"} theme`, icon: theme === "dark" ? "sun" : "moon", keywords: "dark light mode", run: onToggleTheme },
+    { id: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", shortcut: "?", keywords: "help keys", run: () => setShortcutsOpen(true) },
+    { id: "signout", label: "Sign out", icon: "logOut", keywords: "logout", run: onSignOut },
+  ];
+
   const skipToContent = (event: MouseEvent): void => {
     event.preventDefault();
     const content = document.getElementById("content");
@@ -299,28 +417,55 @@ export function AppShell() {
     content?.scrollIntoView();
   };
 
+  const me = directory.me;
   return (
-    <>
+    <div class={`app-layout${mobileNavOpen ? " nav-open" : ""}`}>
       <a class="skip-link" href="#content" onClick={skipToContent}>Skip to content</a>
-      <header class="topbar">
-        <a class="brand" href="#/backlog" aria-label="MissionControl home">
-          <span class="brand-mark" aria-hidden="true"><span /><span /><span /></span>
-          <span>MissionControl</span>
-        </a>
-        <nav aria-label="Primary navigation">
+      <aside class="sidebar" aria-label="Sidebar">
+        <div class="sidebar-header">
+          <a class="brand" href="#/backlog" aria-label="MissionControl home">
+            <span class="brand-mark" aria-hidden="true"><span /><span /><span /></span>
+            <span>MissionControl</span>
+          </a>
+          <Button variant="ghost" size="icon-sm" class="sidebar-close" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}>
+            <Icon name="x" size={16} />
+          </Button>
+        </div>
+        <div class="sidebar-actions">
+          <Button class="sidebar-new" icon="plus" onClick={() => openCreateItem()}>
+            New item
+            <Kbd class="sidebar-kbd">C</Kbd>
+          </Button>
+          <button type="button" class="sidebar-search" onClick={() => openCommandPalette()}>
+            <Icon name="search" size={15} />
+            <span>Search…</span>
+            <Kbd>Ctrl K</Kbd>
+          </button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Primary navigation">
+          <p class="sidebar-group-label">Workspace</p>
           {navEntries.map((entry, index) => (
             <a
               key={entry.name}
               href={entry.href}
-              class={nav.active[index] ? "active" : ""}
-              aria-current={nav.active[index] ? "page" : undefined}
+              class={active[index] ? "active" : ""}
+              aria-current={active[index] ? "page" : undefined}
             >
-              {entry.title}
+              <Icon name={NAV_ICONS[entry.name] ?? "arrowRight"} size={16} />
+              <span>{entry.title}</span>
             </a>
           ))}
+          <p class="sidebar-group-label">Manage</p>
+          <button type="button" class="sidebar-link" onClick={() => setLabelsOpen(true)}>
+            <Icon name="tag" size={16} />
+            <span>Labels</span>
+          </button>
+          <button type="button" class="sidebar-link" onClick={() => setShortcutsOpen(true)}>
+            <Icon name="keyboard" size={16} />
+            <span>Shortcuts</span>
+          </button>
         </nav>
-        <div class="topbar-actions">
-          <ThemeControl theme={activeTheme} onToggle={toggleTheme} />
+        <div class="sidebar-footer">
           <span
             class={`live-indicator${live.connection === "connected" ? "" : " offline"}`}
             role="status"
@@ -329,21 +474,71 @@ export function AppShell() {
             title={live.title}
             data-connection={live.connection}
           >
+            <span class="live-dot" aria-hidden="true" />
             <span class="live-label">{live.label}</span>
             <span class="live-detail">{live.subtitle}</span>
           </span>
-          <button class="button-invisible" onClick={authenticationFailed}>Sign out</button>
+          <ThemeControl theme={theme} onToggle={onToggleTheme} />
+          <DropdownMenu
+            align="start"
+            width={220}
+            trigger={(props) => {
+              const { ref, ...rest } = props;
+              return (
+                <button type="button" class="sidebar-user" data-action="account-menu" ref={ref as (element: HTMLButtonElement | null) => void} {...rest} aria-label="Account menu">
+                  {me !== null ? <Avatar name={me.name} kind={me.kind} color={me.avatarColor} size="sm" /> : <span class="ui-avatar ui-avatar-sm ui-avatar-empty" />}
+                  <span class="sidebar-user-name">{me?.name ?? "…"}</span>
+                  <Icon name="chevronsUpDown" size={14} />
+                </button>
+              );
+            }}
+            items={[
+              { kind: "label", label: me !== null ? `Signed in as ${me.name}` : "Signed in" },
+              { label: "My work", icon: "inbox", onSelect: () => { location.hash = "#/mine"; } },
+              { label: "Keyboard shortcuts", icon: "keyboard", shortcut: "?", onSelect: () => setShortcutsOpen(true) },
+              { kind: "separator" },
+              { label: "Sign out", icon: "logOut", destructive: true, onSelect: onSignOut },
+            ]}
+          />
         </div>
-      </header>
-      <main class="content" id="content" tabIndex={-1}>
-        <ViewHost
-          key={hash}
-          view={route.view}
-          params={route.params}
-          refreshGeneration={refreshGeneration}
-          onAuthenticationFailure={authenticationFailed}
-        />
-      </main>
-    </>
+      </aside>
+      <div class="sidebar-scrim" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />
+      <div class="app-main">
+        <header class="mobile-header">
+          <Button variant="ghost" size="icon-sm" aria-label="Open navigation" onClick={() => setMobileNavOpen(true)}>
+            <Icon name="sidebar" size={16} />
+          </Button>
+          <span class="mobile-title">MissionControl</span>
+          <Button variant="ghost" size="icon-sm" aria-label="Search" onClick={() => openCommandPalette()}><Icon name="search" size={16} /></Button>
+          <Button size="icon-sm" aria-label="New item" onClick={() => openCreateItem()}><Icon name="plus" size={16} /></Button>
+        </header>
+        <main class="content" id="content" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
+      <CreateItemDialog />
+      <CommandPalette navigation={navigation} actions={actions} />
+      <LabelsDialog open={labelsOpen} onOpenChange={setLabelsOpen} />
+      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} title="Keyboard shortcuts" size="md">
+        <div class="shortcut-groups">
+          {SHORTCUT_GROUPS.map((group) => (
+            <section key={group.title}>
+              <h3>{group.title}</h3>
+              <dl>
+                {group.keys.map(([keys, description]) => (
+                  <div key={keys} class="shortcut-row">
+                    <dt>{description}</dt>
+                    <dd>{keys.split("  or  ").map((alt, index) => (
+                      <span key={alt}>{index > 0 ? <span class="muted"> or </span> : null}{alt.split(" ").filter((k) => k !== "then").map((k) => <Kbd key={k}>{k}</Kbd>)}</span>
+                    ))}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      </Dialog>
+      <Toaster />
+    </div>
   );
 }

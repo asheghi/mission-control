@@ -1,60 +1,130 @@
+/*
+ * Design tokens — the shadcn/ui "neutral" theme, expressed in OKLCH.
+ *
+ * Two layers:
+ *  1. shadcn semantic tokens (--background, --primary, --muted, …). New
+ *     components in src/web/ui/ read only these.
+ *  2. The legacy --wb-* names, kept as aliases onto layer 1 so feature CSS that
+ *     predates the design system renders in the same palette without a rewrite.
+ *
+ * Theme selection: no data-theme attribute follows the OS; data-theme="light"
+ * or "dark" pins it (see src/web/theme.ts). Dark values are declared once in a
+ * mixin-like block that both selectors share.
+ */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+  --radius: 0.625rem;
 
-  /* Color — neutrals follow a Primer-style ramp: the page canvas is the subtle
-     layer, cards float on surface-raised, and borders are two steps apart so a
-     divider never shouts. Semantic hues keep their meanings: accent = primary
-     action and link, success = Done, attention = Blocked, danger = Bug/destructive. */
-  --wb-color-canvas-default: #ffffff;
-  --wb-color-canvas-subtle: #f6f8fa;
-  --wb-color-canvas-inset: #eef1f4;
-  --wb-color-fg-default: #1f2328;
-  --wb-color-fg-muted: #59636e;
-  --wb-color-fg-on-emphasis: #ffffff;
-  --wb-color-border-default: #d1d9e0;
-  --wb-color-border-muted: #e7ecf1;
-  --wb-color-accent-fg: #0969da;
-  --wb-color-accent-emphasis: #1f6feb;
-  --wb-color-accent-emphasis-hover: #1a5fd0;
-  --wb-color-accent-muted: rgba(31, 111, 235, 0.35);
-  --wb-color-accent-subtle: #ddf4ff;
-  --wb-color-success-fg: #1a7f37;
-  --wb-color-success-emphasis: #1f883d;
-  --wb-color-success-emphasis-hover: #1a7f37;
-  --wb-color-success-subtle: #dafbe1;
-  --wb-color-attention-fg: #9a6700;
-  --wb-color-attention-subtle: #fff8c5;
-  --wb-color-danger-fg: #d1242f;
-  --wb-color-danger-emphasis: #cf222e;
-  --wb-color-danger-subtle: #ffebe9;
-  --wb-color-done-fg: #8250df;
-  --wb-color-done-muted: rgba(130, 80, 223, 0.4);
-  --wb-color-done-subtle: rgba(130, 80, 223, 0.1);
-  --wb-color-neutral-emphasis: #6e7781;
-  --wb-color-neutral-subtle: rgba(175, 184, 193, 0.2);
-  --wb-color-danger-muted: rgba(255, 129, 130, 0.4);
-  --wb-color-attention-muted: rgba(212, 167, 44, 0.4);
-  --wb-color-success-muted: rgba(63, 185, 80, 0.4);
-  --wb-color-avatar-human-bg: #0969da;
-  --wb-color-avatar-agent-bg: #8250df;
-  --wb-color-avatar-fg: #ffffff;
-  --wb-color-focus-outline: #0969da;
-  --wb-color-active-indicator: #1f6feb;
-  --wb-color-nav-active-fg: #1f2328;
-  --wb-color-header-bg: #ffffff;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --overlay: oklch(0 0 0 / 0.5);
 
-  /* Semantic surfaces */
-  --wb-color-surface-raised: #ffffff;
-  --wb-color-surface-sunken: #f6f8fa;
-  --wb-color-overlay: rgba(31, 35, 40, 0.48);
-  --wb-color-info-fg: #0550ae;
-  --wb-color-info-subtle: #ddf4ff;
-  --wb-color-info-muted: rgba(31, 111, 235, 0.4);
-  --wb-color-control-hover: #f3f4f6;
-  --wb-color-control-active: #e9ebef;
-  --wb-color-skeleton: #e7ecf1;
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
 
-  /* Spacing */
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.955 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+
+  /* Brand + semantic hues (status, type, priority). Each has a strong
+     foreground and a subtle tint that reads as a pill background. */
+  --brand: oklch(0.585 0.233 277.117);
+  --brand-foreground: oklch(0.985 0 0);
+  --info: oklch(0.546 0.245 262.881);
+  --info-subtle: oklch(0.546 0.245 262.881 / 0.1);
+  --success: oklch(0.596 0.145 163.225);
+  --success-subtle: oklch(0.596 0.145 163.225 / 0.12);
+  --warning: oklch(0.666 0.179 58.318);
+  --warning-subtle: oklch(0.769 0.188 70.08 / 0.16);
+  --danger: oklch(0.577 0.245 27.325);
+  --danger-subtle: oklch(0.577 0.245 27.325 / 0.1);
+  --violet: oklch(0.541 0.281 293.009);
+  --violet-subtle: oklch(0.541 0.281 293.009 / 0.1);
+  --neutral-subtle: oklch(0.556 0 0 / 0.12);
+
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.08), 0 1px 2px -1px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 4px 6px -1px oklch(0 0 0 / 0.08), 0 2px 4px -2px oklch(0 0 0 / 0.06);
+  --shadow-lg: 0 10px 15px -3px oklch(0 0 0 / 0.1), 0 4px 6px -4px oklch(0 0 0 / 0.08);
+  --shadow-xl: 0 20px 25px -5px oklch(0 0 0 / 0.12), 0 8px 10px -6px oklch(0 0 0 / 0.08);
+
+  --font-sans: "Inter", "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --sidebar-width: 15rem;
+  --header-height: 3.25rem;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- legacy aliases (layer 2) ---- */
+  --wb-color-canvas-default: var(--background);
+  --wb-color-canvas-subtle: var(--background);
+  --wb-color-canvas-inset: var(--muted);
+  --wb-color-fg-default: var(--foreground);
+  --wb-color-fg-muted: var(--muted-foreground);
+  --wb-color-fg-on-emphasis: var(--primary-foreground);
+  --wb-color-border-default: var(--input);
+  --wb-color-border-muted: var(--border);
+  --wb-color-accent-fg: var(--info);
+  --wb-color-accent-emphasis: var(--primary);
+  --wb-color-accent-emphasis-hover: color-mix(in oklch, var(--primary) 90%, var(--background));
+  --wb-color-accent-muted: var(--ring);
+  --wb-color-accent-subtle: var(--info-subtle);
+  --wb-color-success-fg: var(--success);
+  --wb-color-success-emphasis: var(--success);
+  --wb-color-success-emphasis-hover: var(--success);
+  --wb-color-success-subtle: var(--success-subtle);
+  --wb-color-success-muted: var(--success-subtle);
+  --wb-color-attention-fg: var(--warning);
+  --wb-color-attention-subtle: var(--warning-subtle);
+  --wb-color-attention-muted: var(--warning-subtle);
+  --wb-color-danger-fg: var(--danger);
+  --wb-color-danger-emphasis: var(--destructive);
+  --wb-color-danger-subtle: var(--danger-subtle);
+  --wb-color-danger-muted: var(--danger-subtle);
+  --wb-color-done-fg: var(--violet);
+  --wb-color-done-muted: var(--violet-subtle);
+  --wb-color-done-subtle: var(--violet-subtle);
+  --wb-color-neutral-emphasis: var(--muted-foreground);
+  --wb-color-neutral-subtle: var(--neutral-subtle);
+  --wb-color-avatar-human-bg: var(--info);
+  --wb-color-avatar-agent-bg: var(--violet);
+  --wb-color-avatar-fg: oklch(0.985 0 0);
+  --wb-color-focus-outline: var(--ring);
+  --wb-color-active-indicator: var(--primary);
+  --wb-color-nav-active-fg: var(--foreground);
+  --wb-color-header-bg: var(--background);
+  --wb-color-surface-raised: var(--card);
+  --wb-color-surface-sunken: var(--muted);
+  --wb-color-overlay: var(--overlay);
+  --wb-color-info-fg: var(--info);
+  --wb-color-info-subtle: var(--info-subtle);
+  --wb-color-info-muted: var(--info-subtle);
+  --wb-color-control-hover: var(--accent);
+  --wb-color-control-active: color-mix(in oklch, var(--accent) 80%, var(--foreground) 6%);
+  --wb-color-skeleton: var(--muted);
+
   --wb-space-1: 0.25rem;
   --wb-space-2: 0.5rem;
   --wb-space-3: 0.75rem;
@@ -65,9 +135,8 @@
   --wb-space-10: 2.5rem;
   --wb-space-12: 3rem;
 
-  /* Typography */
-  --wb-font-family-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
-  --wb-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --wb-font-family-sans: var(--font-sans);
+  --wb-font-family-mono: var(--font-mono);
   --wb-font-size-xs: 0.75rem;
   --wb-font-size-sm: 0.8125rem;
   --wb-font-size-default: 0.875rem;
@@ -80,136 +149,130 @@
   --wb-font-weight-medium: 500;
   --wb-font-weight-semibold: 600;
 
-  /* Shape, controls, elevation, and motion */
-  --wb-radius-small: 0.375rem;
-  --wb-radius-medium: 0.5rem;
-  --wb-radius-large: 0.75rem;
+  --wb-radius-small: calc(var(--radius) - 4px);
+  --wb-radius-medium: calc(var(--radius) - 2px);
+  --wb-radius-large: var(--radius);
   --wb-radius-pill: 999px;
-  --wb-control-medium: 2rem;
+  --wb-control-medium: 2.25rem;
   --wb-control-large: 2.5rem;
-  --wb-shadow-small: 0 1px 2px rgba(31, 35, 40, 0.06);
-  --wb-shadow-medium: 0 3px 8px rgba(31, 35, 40, 0.12);
-  --wb-shadow-large: 0 8px 24px rgba(31, 35, 40, 0.16);
-  --wb-shadow-inset: inset 0 1px 2px rgba(31, 35, 40, 0.04);
+  --wb-shadow-small: var(--shadow-xs);
+  --wb-shadow-medium: var(--shadow-md);
+  --wb-shadow-large: var(--shadow-lg);
+  --wb-shadow-inset: inset 0 1px 2px oklch(0 0 0 / 0.04);
   --wb-duration-fast: 120ms;
   --wb-duration-medium: 180ms;
-  --wb-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --wb-ease-standard: var(--ease);
 
-  /* Layout */
   --wb-layout-min-width: 320px;
-  --wb-layout-content-max: 1440px;
-  --wb-layout-detail-max: 980px;
-  --wb-layout-header-height: 3.25rem;
+  --wb-layout-content-max: 1400px;
+  --wb-layout-detail-max: 1180px;
+  --wb-layout-header-height: var(--header-height);
 }
 
+/* Dark palette. Declared for the OS preference (when no theme is pinned) and
+   for an explicit data-theme="dark"; the two blocks must stay identical. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --wb-color-canvas-default: #161b22;
-    --wb-color-canvas-subtle: #0d1117;
-    --wb-color-canvas-inset: #10151c;
-    --wb-color-fg-default: #e6edf3;
-    --wb-color-fg-muted: #9198a1;
-    --wb-color-border-default: #333b44;
-    --wb-color-border-muted: #232932;
-    --wb-color-accent-fg: #4493f8;
-    --wb-color-accent-emphasis: #1f6feb;
-    --wb-color-accent-emphasis-hover: #316dca;
-    --wb-color-accent-muted: rgba(68, 147, 248, 0.4);
-    --wb-color-accent-subtle: rgba(56, 139, 253, 0.15);
-    --wb-color-success-fg: #3fb950;
-    --wb-color-success-emphasis: #238636;
-    --wb-color-success-emphasis-hover: #1f6f2d;
-    --wb-color-success-subtle: rgba(46, 160, 67, 0.15);
-    --wb-color-attention-fg: #d29922;
-    --wb-color-attention-subtle: rgba(187, 128, 9, 0.15);
-    --wb-color-danger-fg: #ff7b72;
-    --wb-color-danger-emphasis: #da3633;
-    --wb-color-danger-subtle: rgba(248, 81, 73, 0.1);
-    --wb-color-done-fg: #d2a8ff;
-    --wb-color-done-muted: rgba(210, 168, 255, 0.4);
-    --wb-color-done-subtle: rgba(210, 168, 255, 0.12);
-    --wb-color-neutral-emphasis: #6e7681;
-    --wb-color-neutral-subtle: rgba(110, 118, 129, 0.25);
-    --wb-color-danger-muted: rgba(248, 81, 73, 0.4);
-    --wb-color-attention-muted: rgba(210, 153, 34, 0.4);
-    --wb-color-success-muted: rgba(63, 185, 80, 0.4);
-    --wb-color-avatar-human-bg: #1f6feb;
-    --wb-color-avatar-agent-bg: #8250df;
-    --wb-color-avatar-fg: #ffffff;
-    --wb-color-focus-outline: #4493f8;
-    --wb-color-active-indicator: #4493f8;
-    --wb-color-nav-active-fg: #f0f0f0;
-    --wb-color-header-bg: #0d1117;
-    --wb-color-surface-raised: #161b22;
-    --wb-color-surface-sunken: #10151c;
-    --wb-color-overlay: rgba(1, 4, 9, 0.72);
-    --wb-color-info-fg: #75b8ed;
-    --wb-color-info-subtle: rgba(56, 139, 253, 0.15);
-    --wb-color-info-muted: rgba(68, 147, 248, 0.45);
-    --wb-color-control-hover: #262c36;
-    --wb-color-control-active: #2d333c;
-    --wb-color-skeleton: #262c36;
-    --wb-shadow-small: 0 1px 2px rgba(1, 4, 9, 0.25);
-    --wb-shadow-medium: 0 3px 8px rgba(1, 4, 9, 0.4);
-    --wb-shadow-large: 0 8px 24px rgba(1, 4, 9, 0.5);
+    color-scheme: dark;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.178 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --overlay: oklch(0 0 0 / 0.7);
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+    --chart-3: oklch(0.769 0.188 70.08);
+    --chart-4: oklch(0.627 0.265 303.9);
+    --chart-5: oklch(0.645 0.246 16.439);
+    --sidebar: oklch(0.17 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --brand: oklch(0.673 0.182 276.935);
+    --info: oklch(0.707 0.165 254.624);
+    --info-subtle: oklch(0.707 0.165 254.624 / 0.15);
+    --success: oklch(0.765 0.177 163.223);
+    --success-subtle: oklch(0.765 0.177 163.223 / 0.14);
+    --warning: oklch(0.828 0.189 84.429);
+    --warning-subtle: oklch(0.828 0.189 84.429 / 0.14);
+    --danger: oklch(0.704 0.191 22.216);
+    --danger-subtle: oklch(0.704 0.191 22.216 / 0.14);
+    --violet: oklch(0.702 0.183 293.541);
+    --violet-subtle: oklch(0.702 0.183 293.541 / 0.15);
+    --neutral-subtle: oklch(1 0 0 / 0.08);
+    --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.3);
+    --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.4);
+    --shadow-md: 0 4px 6px -1px oklch(0 0 0 / 0.4);
+    --shadow-lg: 0 10px 15px -3px oklch(0 0 0 / 0.5);
+    --shadow-xl: 0 20px 25px -5px oklch(0 0 0 / 0.55);
   }
 }
 
-/* Explicit overrides mirror the system-dark token set so a manual Dark choice
-   works even when the operating system is currently using Light. System remains
-   the default path: without data-theme, the media query above owns the choice. */
 :root[data-theme="light"] {
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --wb-color-canvas-default: #161b22;
-  --wb-color-canvas-subtle: #0d1117;
-  --wb-color-canvas-inset: #10151c;
-  --wb-color-fg-default: #e6edf3;
-  --wb-color-fg-muted: #9198a1;
-  --wb-color-border-default: #333b44;
-  --wb-color-border-muted: #232932;
-  --wb-color-accent-fg: #4493f8;
-  --wb-color-accent-emphasis: #1f6feb;
-  --wb-color-accent-emphasis-hover: #316dca;
-  --wb-color-accent-muted: rgba(68, 147, 248, 0.4);
-  --wb-color-accent-subtle: rgba(56, 139, 253, 0.15);
-  --wb-color-success-fg: #3fb950;
-  --wb-color-success-emphasis: #238636;
-  --wb-color-success-emphasis-hover: #1f6f2d;
-  --wb-color-success-subtle: rgba(46, 160, 67, 0.15);
-  --wb-color-attention-fg: #d29922;
-  --wb-color-attention-subtle: rgba(187, 128, 9, 0.15);
-  --wb-color-danger-fg: #ff7b72;
-  --wb-color-danger-emphasis: #da3633;
-  --wb-color-danger-subtle: rgba(248, 81, 73, 0.1);
-  --wb-color-done-fg: #d2a8ff;
-  --wb-color-done-muted: rgba(210, 168, 255, 0.4);
-  --wb-color-done-subtle: rgba(210, 168, 255, 0.12);
-  --wb-color-neutral-emphasis: #6e7681;
-  --wb-color-neutral-subtle: rgba(110, 118, 129, 0.25);
-  --wb-color-danger-muted: rgba(248, 81, 73, 0.4);
-  --wb-color-attention-muted: rgba(210, 153, 34, 0.4);
-  --wb-color-success-muted: rgba(63, 185, 80, 0.4);
-  --wb-color-avatar-human-bg: #1f6feb;
-  --wb-color-avatar-agent-bg: #8250df;
-  --wb-color-avatar-fg: #ffffff;
-  --wb-color-focus-outline: #4493f8;
-  --wb-color-active-indicator: #4493f8;
-  --wb-color-nav-active-fg: #f0f0f0;
-  --wb-color-header-bg: #0d1117;
-  --wb-color-surface-raised: #161b22;
-  --wb-color-surface-sunken: #10151c;
-  --wb-color-overlay: rgba(1, 4, 9, 0.72);
-  --wb-color-info-fg: #75b8ed;
-  --wb-color-info-subtle: rgba(56, 139, 253, 0.15);
-  --wb-color-info-muted: rgba(68, 147, 248, 0.45);
-  --wb-color-control-hover: #262c36;
-  --wb-color-control-active: #2d333c;
-  --wb-color-skeleton: #262c36;
-  --wb-shadow-small: 0 1px 2px rgba(1, 4, 9, 0.25);
-  --wb-shadow-medium: 0 3px 8px rgba(1, 4, 9, 0.4);
-  --wb-shadow-large: 0 8px 24px rgba(1, 4, 9, 0.5);
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.178 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --overlay: oklch(0 0 0 / 0.7);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.17 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --brand: oklch(0.673 0.182 276.935);
+  --info: oklch(0.707 0.165 254.624);
+  --info-subtle: oklch(0.707 0.165 254.624 / 0.15);
+  --success: oklch(0.765 0.177 163.223);
+  --success-subtle: oklch(0.765 0.177 163.223 / 0.14);
+  --warning: oklch(0.828 0.189 84.429);
+  --warning-subtle: oklch(0.828 0.189 84.429 / 0.14);
+  --danger: oklch(0.704 0.191 22.216);
+  --danger-subtle: oklch(0.704 0.191 22.216 / 0.14);
+  --violet: oklch(0.702 0.183 293.541);
+  --violet-subtle: oklch(0.702 0.183 293.541 / 0.15);
+  --neutral-subtle: oklch(1 0 0 / 0.08);
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.4);
+  --shadow-md: 0 4px 6px -1px oklch(0 0 0 / 0.4);
+  --shadow-lg: 0 10px 15px -3px oklch(0 0 0 / 0.5);
+  --shadow-xl: 0 20px 25px -5px oklch(0 0 0 / 0.55);
 }

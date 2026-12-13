@@ -7,6 +7,7 @@ export interface CommentRow {
   readonly author_id: number;
   readonly body: string;
   readonly created_at: string;
+  readonly edited_at?: string | null;
 }
 
 /** Comment row joined with author identity. */
@@ -16,7 +17,7 @@ export interface CommentJoinedRow extends CommentRow {
 }
 
 const COMMENT_SELECT =
-  "SELECT c.id, c.item_id, c.author_id, c.body, c.created_at, p.name AS author_name, p.kind AS author_kind " +
+  "SELECT c.id, c.item_id, c.author_id, c.body, c.created_at, c.edited_at, p.name AS author_name, p.kind AS author_kind " +
   "FROM comments c JOIN participants p ON p.id = c.author_id";
 
 export function createComment(
@@ -34,7 +35,7 @@ export function createComment(
 
 export function getCommentById(db: Database, id: number): CommentRow | null {
   const row = db
-    .query("SELECT id, item_id, author_id, body, created_at FROM comments WHERE id = ?")
+    .query("SELECT id, item_id, author_id, body, created_at, edited_at FROM comments WHERE id = ?")
     .get(id);
   return (row as CommentRow | null) ?? null;
 }
@@ -62,4 +63,12 @@ export function listComments(
     if (last) nextCursor = encodeCursor([last.created_at, last.id]);
   }
   return { comments: rows, nextCursor };
+}
+
+export function updateCommentBody(db: Database, id: number, body: string, editedAt: string): boolean {
+  return db.query("UPDATE comments SET body = ?, edited_at = ? WHERE id = ?").run(body, editedAt, id).changes > 0;
+}
+
+export function deleteComment(db: Database, id: number): boolean {
+  return db.query("DELETE FROM comments WHERE id = ?").run(id).changes > 0;
 }

@@ -105,13 +105,14 @@ export function buildMcpServer(service: WorkboardService, actor: Actor): McpServ
     "list_work",
     {
       description:
-        `List work items with optional type (${WORK_ITEM_TYPE_VALUES}), status, assignee, label, text, and pagination filters. ${WORK_ITEM_TYPE_RULE}`,
+        `List work items with optional type (${WORK_ITEM_TYPE_VALUES}), status, assignee, label, text, overdue (dueBefore), and pagination filters. ${WORK_ITEM_TYPE_RULE}`,
       inputSchema: {
         status: workStatusSchema.optional(),
         type: workItemTypeSchema.optional(),
         assignee: z.string().min(1).max(120).optional(),
         label: z.string().min(1).max(120).optional(),
         q: z.string().max(200).optional(),
+        dueBefore: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Only unfinished items due strictly before this YYYY-MM-DD date (overdue)."),
         limit: z.number().int().min(1).max(100).optional(),
         cursor: z.string().max(512).optional(),
       },
@@ -147,7 +148,7 @@ export function buildMcpServer(service: WorkboardService, actor: Actor): McpServ
     "create_work",
     {
       description:
-        `Create a work item: title plus optional type, body, priority, assigneeId, parentId, and labels. ${WORK_ITEM_TYPE_RULE}`,
+        `Create a work item: title plus optional type, body, priority, assigneeId, parentId, labels, dueDate, and estimate. ${WORK_ITEM_TYPE_RULE}`,
       inputSchema: {
         title: z.string().min(1).max(120),
         type: workItemTypeSchema.optional(),
@@ -156,6 +157,8 @@ export function buildMcpServer(service: WorkboardService, actor: Actor): McpServ
         assigneeId: z.number().int().positive().nullable().optional(),
         parentId: z.number().int().positive().nullable().optional(),
         labels: z.array(z.string().min(1).max(120)).optional(),
+        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("Calendar due date YYYY-MM-DD; null clears it."),
+        estimate: z.number().int().min(0).max(999).nullable().optional().describe("Relative size in points; null clears it."),
       },
     },
     async (args) => {
@@ -182,6 +185,8 @@ export function buildMcpServer(service: WorkboardService, actor: Actor): McpServ
         assigneeId: z.number().int().positive().nullable().optional(),
         parentId: z.number().int().positive().nullable().optional(),
         labels: z.array(z.string().min(1).max(120)).optional(),
+        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional().describe("Calendar due date YYYY-MM-DD; null clears it."),
+        estimate: z.number().int().min(0).max(999).nullable().optional().describe("Relative size in points; null clears it."),
       },
     },
     async ({ id, ...patch }) => {

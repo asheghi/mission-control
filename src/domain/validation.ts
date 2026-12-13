@@ -23,6 +23,16 @@ export const titleSchema = z.string().trim().min(1).max(256);
 export const bodySchema = z.string().max(100_000);
 export const commentBodySchema = z.string().max(100_000).refine((value) => value.trim().length > 0, "Comment body must not be blank.");
 export const labelNameSchema = z.string().trim().min(1).max(64);
+/**
+ * A calendar date, YYYY-MM-DD. The round trip through Date rejects impossible
+ * days (2026-02-30) that the shape alone would let through.
+ */
+export const dueDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date.").refine((value) => {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}, "Use a real calendar date.");
+/** Relative size in points. */
+export const estimateSchema = z.number().int().min(0).max(999);
 export const tokenNameSchema = z.string().trim().min(1).max(128);
 
 export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {

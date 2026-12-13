@@ -118,6 +118,13 @@ export const myWork = (params) => api(withQuery("/api/me/work", params));
 export const listParticipants = () => api("/api/participants");
 export const listLabels = () => api("/api/labels");
 export const createLabel = (input) => api("/api/labels", { method: "POST", body: input });
+export const updateLabel = (id, patch) => api(`/api/labels/${id}`, { method: "PATCH", body: patch });
+export const deleteLabel = (id) => api(`/api/labels/${id}`, { method: "DELETE" });
+export const getMe = () => api("/api/me");
+export const bulkUpdateItems = (ids, patch) => api("/api/items/bulk", { method: "POST", body: { ids, patch } });
+export const updateComment = (id, body) => api(`/api/comments/${id}`, { method: "PATCH", body: { body } });
+export const deleteComment = (id) => api(`/api/comments/${id}`, { method: "DELETE" });
+export const getInsights = (params) => api(withQuery("/api/insights", params));
 
 // --- Attachments -------------------------------------------------------------
 
