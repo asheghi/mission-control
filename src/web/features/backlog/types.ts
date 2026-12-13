@@ -25,8 +25,16 @@ export interface BacklogItem {
   readonly parentId: number | null;
   readonly backlogPosition: number;
   readonly assignee: { readonly id: number; readonly name: string; readonly kind: ParticipantKind } | null;
-  readonly labels: readonly { readonly id: number; readonly name: string }[];
+  readonly labels: readonly { readonly id: number; readonly name: string; readonly color: string }[];
+  /** YYYY-MM-DD, or null when the item has no due date. */
+  readonly dueDate: string | null;
+  /** Relative size in points, or null when not estimated. */
+  readonly estimate: number | null;
+  readonly commentCount: number;
 }
+
+/** Fields a row can change in place; applied optimistically, then confirmed. */
+export type BacklogItemPatch = Partial<Pick<BacklogItem, "status" | "priority" | "assignee" | "labels" | "dueDate" | "estimate">>;
 
 export interface BacklogGroup {
   readonly item: BacklogItem;
@@ -110,6 +118,12 @@ export interface BacklogState {
   readonly setQuickAddType: (type: WorkItemType) => void;
   readonly refresh: () => void;
   readonly toggle: (id: number) => void;
+  /** Expand every parent row, or collapse them all. */
+  readonly setAllExpanded: (expanded: boolean) => void;
+  /** Apply a property change locally until the next read confirms or replaces it. */
+  readonly patchItem: (id: number, patch: BacklogItemPatch) => void;
+  /** Re-read the backlog without clearing a message the user still needs. */
+  readonly reload: () => Promise<boolean>;
   readonly move: (move: BacklogMove) => void;
   readonly addItem: (title: string) => void;
 }

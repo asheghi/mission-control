@@ -72,6 +72,9 @@ export function boardItem(value: unknown): BoardItem | null {
     labels,
     commentCount,
     assignee,
+    // Planning fields are optional on the wire; absent reads as "not set".
+    dueDate: typeof value.dueDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.dueDate) ? value.dueDate : null,
+    estimate: typeof value.estimate === "number" && Number.isSafeInteger(value.estimate) && value.estimate >= 0 ? value.estimate : null,
   };
 }
 

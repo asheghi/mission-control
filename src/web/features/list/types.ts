@@ -8,6 +8,8 @@ export interface ListFilters {
   assignee: string;
   label: string;
   q: string;
+  /** "" or "overdue" (unfinished work due before today). */
+  due: string;
 }
 
 export interface ListLabel {
@@ -35,6 +37,30 @@ export interface ListItem {
   readonly labels: readonly ListLabel[];
 }
 
+/** A list row plus the planning and timestamp fields the table shows. */
+export interface TableItem extends ListItem {
+  readonly dueDate: string | null;
+  readonly estimate: number | null;
+  readonly createdAt: string | null;
+  readonly updatedAt: string | null;
+  readonly closedAt: string | null;
+}
+
+/** A partial update of one row, applied optimistically. */
+export type RowPatch = Partial<Pick<TableItem, "status" | "priority" | "type" | "assignee" | "dueDate" | "estimate" | "labels">>;
+
+/** The bulk endpoint's patch (POST /api/items/bulk). */
+export interface BulkPatch {
+  status?: WorkStatus;
+  priority?: Priority;
+  assigneeId?: number | null;
+  type?: WorkItemType;
+  dueDate?: string | null;
+  estimate?: number | null;
+  addLabels?: string[];
+  removeLabels?: string[];
+}
+
 export interface ListViewProps {
   params: Record<string, unknown>;
   refreshGeneration: number;
@@ -42,7 +68,7 @@ export interface ListViewProps {
 }
 
 export interface ListState {
-  readonly items: readonly ListItem[];
+  readonly items: readonly TableItem[];
   readonly participants: readonly ListParticipant[];
   readonly labels: readonly ListLabel[];
   readonly filters: ListFilters;
@@ -52,16 +78,19 @@ export interface ListState {
   readonly loading: boolean;
   readonly loadingMore: boolean;
   readonly bulkBusy: boolean;
+  readonly exporting: boolean;
   readonly error: string;
   readonly notice: string;
-  readonly setFilter: (key: keyof ListFilters, value: string, commit?: boolean) => void;
+  readonly setFilter: (key: keyof ListFilters, value: string) => void;
   readonly setSearchDraft: (value: string) => void;
   readonly searchDraft: string;
   readonly clearFilters: () => void;
   readonly toggleSelected: (id: number, checked: boolean) => void;
   readonly toggleAll: (checked: boolean) => void;
   readonly clearSelection: () => void;
-  readonly bulkAssign: (participantId: number | null) => void;
+  readonly updateRow: (id: number, patch: RowPatch, wire: Record<string, unknown>) => void;
+  readonly bulkApply: (patch: BulkPatch, description: string) => void;
+  readonly exportCsv: () => void;
   readonly loadMore: () => void;
   readonly retry: () => void;
 }

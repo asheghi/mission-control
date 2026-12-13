@@ -98,6 +98,13 @@ What every transport shares. The zod schemas in `src/domain/validation.ts`
 are the contract — when in doubt, read them.
 
 - Status `todo | doing | blocked | done`; priority 0–3 (lower = more urgent).
+- Optional `dueDate` (calendar date `YYYY-MM-DD`, compared as text, never as
+  an instant) and `estimate` (integer points 0–999); `null` clears either.
+- `POST /api/items/bulk` applies one patch to ≤200 items in one transaction
+  (all or nothing); labels are `addLabels`/`removeLabels` deltas there.
+- Comments can be edited/deleted by their author only (`PATCH`/`DELETE
+  /api/comments/:id`, 403 otherwise); labels can be renamed/recoloured/deleted.
+- `GET /api/insights` is a pure read model over items/history (no caching).
 - Type `feature | user_story | bug | task` (lowercase snake-case). A task
   must always have a parent: create/update reject `task` without `parentId`,
   and reorder refuses to move a task to root. Any type may parent any other
@@ -173,8 +180,16 @@ gates, so run them before calling work done.
   its only caller in `src/` is `src/cli.ts`, which exposes it as the `seed`
   command).
 - `src/web/` — Preact TSX UI. `main.tsx` is the single browser entry;
-  `features/` per view (board, backlog, list, detail); `design-system/` CSS
-  tokens; a few plain `.js` modules (`api.js`, `ui-state.js`,
+  `features/` per view (backlog, board, list, mine, detail, insights), each
+  with its own `view.css`; `ui/` is the design system — a Preact port of
+  shadcn/ui (Button, Badge, Card, Dialog, Popover, DropdownMenu, Command,
+  Toast, …) plus the shared work-item pickers in `ui/work.tsx`; `lib/` holds
+  shared client state (`directory.ts`: me/participants/labels, `bus.ts`:
+  open the create dialog or palette from anywhere, `dates.ts`);
+  `shell/` is the sidebar layout, command palette, create dialog, and label
+  manager; `design-system/tokens.css` defines the shadcn OKLCH tokens
+  (`--background`, `--primary`, …) with the older `--wb-*` names kept as
+  aliases; a few plain `.js` modules (`api.js`, `ui-state.js`,
   `public-errors.js`) bundle alongside TSX. `scripts/build-web.ts` regenerates
   `.generated/web-assets.ts` (generated, gitignored, never edit) and asserts
   exactly one JS + one CSS output; the server bakes that file in, so a
@@ -205,6 +220,12 @@ bun run test:e2e:web # the browser suite alone (build:web, no compile needed)
 - `test/e2e` exercises the compiled binary from a clean directory and skips
   automatically when `dist/workboard` is missing — a green e2e result with no
   freshly built binary proves nothing.
+- `dist/workboard` can be the binary a local systemd unit serves. To test
+  without replacing it, build elsewhere (`bun build ./src/entry.ts --compile
+  --outfile <dir>/workboard`) and set `WORKBOARD_E2E_BINARY=<dir>/workboard`;
+  for the browser suite `WORKBOARD_E2E_BINARY=source` runs `src/entry.ts`.
+- No system Chromium? Playwright's bundled one works:
+  `WORKBOARD_CHROME=~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`.
 - Every `build:web` rewrites `.generated/web-assets.ts`, and the e2e suite
   asserts on the served bytes — rerun the build after UI edits.
 
@@ -250,8 +271,10 @@ chromium --headless=new --disable-gpu --no-sandbox \
 A successful render shows the signed-in Backlog page with a green Live
 indicator. Data persists across restarts in `workboard.sqlite`.
 
-The shell is branded MissionControl with four views: Backlog (`#/backlog`),
-Board (`#/board`), All work (`#/list`), and item detail (`#/item/<id>`).
+The shell is branded MissionControl: a sidebar with Backlog (`#/backlog`),
+Board (`#/board`), All work (`#/list`), My work (`#/mine`), and Insights
+(`#/insights`), plus item detail (`#/item/<id>`). `Ctrl/⌘ K` opens the
+command palette, `C` the create dialog, `?` the shortcut list.
 
 ### Keep the browser alive and control it
 

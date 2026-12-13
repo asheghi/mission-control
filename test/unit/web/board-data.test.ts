@@ -89,10 +89,12 @@ describe("boardItem accepts a complete valid DTO", () => {
       labels: [{ id: 3, name: "phase-c" }, { id: 9, name: "web" }],
       commentCount: 4,
       assignee: { id: 11, name: "reviewer", kind: "agent" },
+      dueDate: null,
+      estimate: null,
     });
     // Only the consumed keys exist — no pass-through of unmapped wire fields.
     expect(Object.keys(item!).sort()).toEqual(
-      ["assignee", "backlogPosition", "commentCount", "id", "labels", "priority", "status", "title", "type"],
+      ["assignee", "backlogPosition", "commentCount", "dueDate", "estimate", "id", "labels", "priority", "status", "title", "type"],
     );
   });
 
@@ -114,6 +116,12 @@ describe("boardItem accepts a complete valid DTO", () => {
     for (const priority of [0, 1, 2, 3] as const) {
       expect(boardItem(withField("priority", priority))?.priority, String(priority)).toBe(priority);
     }
+  });
+
+  test("reads planning fields and treats malformed or absent ones as unset", () => {
+    expect(boardItem({ ...validItem(), dueDate: "2026-03-04", estimate: 5 })).toMatchObject({ dueDate: "2026-03-04", estimate: 5 });
+    expect(boardItem({ ...validItem(), dueDate: "next week", estimate: -1 })).toMatchObject({ dueDate: null, estimate: null });
+    expect(boardItem(validItem())).toMatchObject({ dueDate: null, estimate: null });
   });
 
   test("accepts an empty label list", () => {

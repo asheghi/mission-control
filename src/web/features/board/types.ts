@@ -31,7 +31,14 @@ export interface BoardItem {
   readonly labels: readonly BoardLabel[];
   readonly commentCount: number;
   readonly assignee: BoardAssignee | null;
+  /** YYYY-MM-DD, or null when the item has no due date. */
+  readonly dueDate: string | null;
+  /** Relative size in points, or null when not estimated. */
+  readonly estimate: number | null;
 }
+
+/** Fields a card can change in place (status moves go through `moveItem`). */
+export type BoardItemPatch = Partial<Pick<BoardItem, "priority" | "assignee">>;
 
 export interface BoardViewProps {
   params: Record<string, unknown>;
@@ -61,4 +68,6 @@ export interface BoardState {
   refresh: () => void;
   moveItem: (id: number, status: WorkStatus, focusTarget?: BoardFocusTarget) => void;
   addItem: (status: WorkStatus, title: string) => Promise<boolean>;
+  /** Optimistically change a card's priority or assignee and save it. */
+  updateItem: (id: number, patch: BoardItemPatch, wire: Record<string, unknown>) => Promise<boolean>;
 }

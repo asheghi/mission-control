@@ -1,6 +1,9 @@
-import { FilterBar, ItemTable, SelectionBar } from "./components";
-import { useList } from "./hooks";
-import type { ListViewProps } from "./types";
+import { openCreateItem } from "../../lib/bus";
+import type { CreateItemDefaults } from "../../lib/bus";
+import { Button } from "../../ui";
+import { BulkActionBar, ItemTable, ListToolbar } from "./components";
+import { LIST_FILTER_ERROR, useList } from "./hooks";
+import type { ListFilters, ListViewProps } from "./types";
 
 function itemCount(count: number): string {
   return `${count} ${count === 1 ? "item" : "items"}`;
@@ -8,6 +11,15 @@ function itemCount(count: number): string {
 
 function loadedItemCount(count: number): string {
   return count === 1 ? "1 item loaded" : `${count} items loaded`;
+}
+
+/** Prefill the create dialog from the active filters, so a new item lands in view. */
+function createDefaults(filters: ListFilters): CreateItemDefaults {
+  const defaults: { -readonly [K in keyof CreateItemDefaults]: CreateItemDefaults[K] } = {};
+  if (filters.status === "todo" || filters.status === "doing" || filters.status === "blocked") defaults.status = filters.status;
+  if (filters.type === "feature" || filters.type === "user_story" || filters.type === "bug") defaults.type = filters.type;
+  if (/^\d+$/.test(filters.assignee)) defaults.assigneeId = Number(filters.assignee);
+  return defaults;
 }
 
 export function ListView(props: ListViewProps) {
@@ -19,37 +31,54 @@ export function ListView(props: ListViewProps) {
       : list.loadingMore
         ? "Loading more work items…"
         : list.notice;
+  const create = () => openCreateItem(createDefaults(list.filters));
+  const countLabel = list.loading && list.items.length === 0
+    ? null
+    : `${list.items.length}${list.canLoadMore ? "+" : ""}`;
 
   return (
-    <div class="list-view">
+    <div class="page list-view wl">
       <div class="page-header">
-        <div>
+        <div class="page-header-title">
           <h1>All work</h1>
-          <p>Search, filter, and manage every item in one place.</p>
+          {countLabel !== null ? <span class="wl-count" title={list.canLoadMore ? "More items are available" : undefined}>{countLabel}</span> : null}
+        </div>
+        <div class="page-header-actions">
+          <Button variant="outline" size="sm" icon="download" loading={list.exporting} onClick={list.exportCsv}>
+            Export CSV
+          </Button>
+          <Button size="sm" icon="plus" onClick={create}>New item</Button>
         </div>
       </div>
 
-      <FilterBar list={list} />
+      <ListToolbar list={list} />
       <div class="list-status sr-only" role="status" aria-live="polite" aria-atomic="true">{status}</div>
 
-      {list.error !== "" ? (
-        <div class="error-banner" role="alert">
-          {list.error} <button type="button" disabled={list.bulkBusy} onClick={list.retry}>Retry</button>
-        </div>
-      ) : null}
-      {list.notice !== "" ? <div class="notice-banner list-notice">{list.notice}</div> : null}
+      <div class="page-body wl-body">
+        {list.error !== "" ? (
+          <div class="wl-alert" role="alert">
+            <span class="wl-alert-icon" aria-hidden="true">!</span>
+            <span class="wl-alert-text">{list.error}</span>
+            <Button variant="outline" size="sm" disabled={list.bulkBusy} onClick={list.retry}>Retry</Button>
+          </div>
+        ) : null}
+        {list.notice === LIST_FILTER_ERROR ? <p class="wl-notice">{list.notice}</p> : null}
 
-      <SelectionBar list={list} />
-      <ItemTable list={list} />
+        <ItemTable list={list} onCreate={create} />
 
-      <div class="list-footer">
-        <span class="muted">{loadedItemCount(list.items.length)}</span>
-        {list.canLoadMore ? (
-          <button type="button" disabled={list.loading || list.loadingMore || list.bulkBusy} onClick={list.loadMore}>
-            {list.loadingMore ? "Loading…" : "Load more"}
-          </button>
+        {list.items.length > 0 ? (
+          <div class="list-footer wl-footer">
+            <span class="muted">{loadedItemCount(list.items.length)}</span>
+            {list.canLoadMore ? (
+              <Button variant="outline" size="sm" loading={list.loadingMore} disabled={list.loading || list.bulkBusy} onClick={list.loadMore}>
+                Load more
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
+
+      <BulkActionBar list={list} />
     </div>
   );
 }

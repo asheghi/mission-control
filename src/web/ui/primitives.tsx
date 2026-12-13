@@ -2,7 +2,6 @@
 // the React originals so the vocabulary carries over; styling lives in
 // ui.css and reads only the semantic tokens in design-system/tokens.css.
 import type { ComponentChildren, JSX, Ref } from "preact";
-import { forwardRef } from "preact/compat";
 import { Icon, type IconName } from "./icons";
 
 /** Join truthy class names. */
@@ -25,20 +24,24 @@ type ButtonBaseProps = {
   children?: ComponentChildren;
 };
 
-export type ButtonProps = ButtonBaseProps & Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "size" | "icon">;
+export type ButtonProps = ButtonBaseProps & Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "size" | "icon"> & {
+  /** Preact core does not pass `ref` to function components, and the compat
+      layer's ref forwarding would bundle all of preact/compat, so the element
+      ref is an ordinary prop. */
+  elementRef?: Ref<HTMLButtonElement>;
+};
 
 export function buttonClass(variant: ButtonVariant = "default", size: ButtonSize = "default", extra?: string): string {
   return cn("ui-btn", `ui-btn-${variant}`, `ui-btn-size-${size}`, extra);
 }
 
-export const Button = forwardRef(function Button(
-  { variant = "default", size = "default", icon, iconRight, loading = false, class: className, children, type, disabled, ...rest }: ButtonProps,
-  ref: Ref<HTMLButtonElement>,
+export function Button(
+  { variant = "default", size = "default", icon, iconRight, loading = false, class: className, children, type, disabled, elementRef, ...rest }: ButtonProps,
 ) {
   const iconSize = size === "sm" || size === "icon-sm" ? 14 : 16;
   return (
     <button
-      ref={ref}
+      ref={elementRef ?? null}
       type={type ?? "button"}
       class={buttonClass(variant, size, className)}
       disabled={Boolean(disabled) || loading}
@@ -50,7 +53,7 @@ export const Button = forwardRef(function Button(
       {iconRight !== undefined ? <Icon name={iconRight} size={iconSize} /> : null}
     </button>
   );
-});
+}
 
 export type LinkButtonProps = ButtonBaseProps & Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "size" | "icon">;
 
@@ -113,19 +116,17 @@ export function CardFooter({ class: className, ...rest }: DivProps) {
 
 // ------------------------------------------------------------ Form controls
 
-export const Input = forwardRef(function Input(
-  { class: className, ...rest }: JSX.InputHTMLAttributes<HTMLInputElement> & { class?: string },
-  ref: Ref<HTMLInputElement>,
+export function Input(
+  { class: className, elementRef, ...rest }: JSX.InputHTMLAttributes<HTMLInputElement> & { class?: string; elementRef?: Ref<HTMLInputElement> },
 ) {
-  return <input ref={ref} class={cn("ui-input", className)} {...rest} />;
-});
+  return <input ref={elementRef ?? null} class={cn("ui-input", className)} {...rest} />;
+}
 
-export const Textarea = forwardRef(function Textarea(
-  { class: className, ...rest }: JSX.TextareaHTMLAttributes<HTMLTextAreaElement> & { class?: string },
-  ref: Ref<HTMLTextAreaElement>,
+export function Textarea(
+  { class: className, elementRef, ...rest }: JSX.TextareaHTMLAttributes<HTMLTextAreaElement> & { class?: string; elementRef?: Ref<HTMLTextAreaElement> },
 ) {
-  return <textarea ref={ref} class={cn("ui-textarea", className)} {...rest} />;
-});
+  return <textarea ref={elementRef ?? null} class={cn("ui-textarea", className)} {...rest} />;
+}
 
 export function Label({ class: className, ...rest }: JSX.LabelHTMLAttributes<HTMLLabelElement> & { class?: string }) {
   return <label class={cn("ui-label", className)} {...rest} />;
@@ -135,17 +136,16 @@ export function Label({ class: className, ...rest }: JSX.LabelHTMLAttributes<HTM
  * A native select dressed as shadcn's Select trigger. Native on purpose:
  * keyboard, screen-reader, and mobile behaviour come from the platform.
  */
-export const NativeSelect = forwardRef(function NativeSelect(
-  { class: className, children, ...rest }: JSX.SelectHTMLAttributes<HTMLSelectElement> & { class?: string },
-  ref: Ref<HTMLSelectElement>,
+export function NativeSelect(
+  { class: className, children, elementRef, ...rest }: JSX.SelectHTMLAttributes<HTMLSelectElement> & { class?: string; elementRef?: Ref<HTMLSelectElement> },
 ) {
   return (
     <span class={cn("ui-select", className)}>
-      <select ref={ref} {...rest}>{children}</select>
+      <select ref={elementRef ?? null} {...rest}>{children}</select>
       <Icon name="chevronDown" size={14} class="ui-select-chevron" />
     </span>
   );
-});
+}
 
 export function Checkbox({ class: className, ...rest }: Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "type"> & { class?: string }) {
   return <input type="checkbox" class={cn("ui-checkbox", className)} {...rest} />;

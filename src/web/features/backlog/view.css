@@ -1,1 +1,155 @@
-/* backlog view — redesigned on the shadcn design system (src/web/ui). */
+/* backlog view — redesigned on the shadcn design system (src/web/ui).
+   Every rule is scoped under .bl so the legacy .backlog-* rules that still
+   ship in src/web/styles.css (touch sizes, old chips) never win. */
+
+.bl > .page-header { margin: 0; }
+.bl .page-header-title { align-items: baseline; }
+.bl-count { color: var(--muted-foreground); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.bl-body { display: grid; gap: 0.75rem; align-content: start; }
+
+/* ------------------------------------------------------------ Alerts */
+.bl-alert {
+  display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); font-size: 0.8125rem;
+}
+.bl-alert-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bl-alert-warning { border-color: color-mix(in oklch, var(--warning) 35%, var(--border)); background: var(--warning-subtle); }
+.bl-alert-warning > .icon { color: var(--warning); }
+.bl-alert-danger { border-color: color-mix(in oklch, var(--danger) 35%, var(--border)); background: var(--danger-subtle); }
+.bl-alert-danger > .icon { color: var(--danger); }
+
+/* ------------------------------------------------------------- Panel */
+.bl-panel { border: 1px solid var(--border); border-radius: calc(var(--radius) + 2px); background: var(--card); box-shadow: var(--shadow-xs); overflow: clip; }
+
+/* Quick add: one quiet row at the top of the list. */
+.bl .bl-quick-add { display: flex; align-items: center; gap: 0.375rem; height: 2.75rem; margin: 0; padding: 0 0.5rem 0 0.375rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; }
+.bl .bl-quick-add:focus-within { background: color-mix(in oklch, var(--muted) 45%, transparent); }
+.bl .bl-quick-type { flex: none; height: 1.75rem; padding: 0 0.375rem; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 500; }
+.bl .bl-quick-type:hover { color: var(--foreground); }
+.bl-quick-chevron { opacity: 0.6; }
+.bl .bl-quick-input {
+  flex: 1; min-width: 0; width: auto; height: 2rem; min-height: 0; padding: 0 0.25rem;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--foreground); font-size: 0.875rem; outline: none;
+}
+.bl .bl-quick-input:focus-visible { outline: none; box-shadow: none; border: 0; }
+.bl .bl-quick-input::placeholder { color: var(--muted-foreground); opacity: 1; }
+.bl .bl-quick-submit { flex: none; height: 1.75rem; }
+.bl .bl-quick-submit:disabled { opacity: 0; }
+.bl .bl-quick-add:focus-within .bl-quick-submit:disabled { opacity: 0.4; }
+.bl-quick-error { margin: 0; padding: 0.5rem 0.875rem; border-bottom: 1px solid var(--border); color: var(--destructive); font-size: 0.8125rem; }
+
+/* ------------------------------------------------------------- Table */
+.bl .bl-scroller { width: 100%; overflow-x: auto; overflow-y: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.bl .bl-table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: 0.875rem; }
+.bl .bl-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bl .bl-table td { height: 2.5rem; padding: 0 0.125rem; border: 0; border-bottom: 1px solid color-mix(in oklch, var(--border) 70%, transparent); vertical-align: middle; text-align: left; }
+.bl .bl-table tbody tr:last-child td { border-bottom: 0; }
+.bl .bl-row { background: transparent; transition: background-color 120ms var(--ease); }
+.bl .bl-row:hover { background: color-mix(in oklch, var(--muted) 55%, transparent); }
+.bl .bl-row:focus-within { background: color-mix(in oklch, var(--muted) 70%, transparent); }
+.bl .bl-cell { width: 1%; white-space: nowrap; }
+.bl .bl-cell-main { width: auto; max-width: 0; padding-left: 0.125rem; }
+.bl .bl-cell-actions { padding-right: 0.375rem; }
+
+/* Title cell */
+.bl .bl-main { display: flex; align-items: center; gap: 0.375rem; min-width: 0; height: 100%; }
+.bl .bl-handle {
+  flex: none; display: inline-grid; place-items: center; width: 1.25rem; height: 1.75rem; min-width: 0; min-height: 0;
+  border-radius: 4px; color: var(--muted-foreground); cursor: grab; opacity: 0; transition: opacity 120ms var(--ease);
+}
+.bl .bl-row:hover .bl-handle, .bl .bl-handle:focus-visible, .bl .backlog-dragging .bl-handle { opacity: 1; }
+.bl .bl-handle:hover { background: var(--accent); color: var(--foreground); }
+.bl .bl-handle:active { cursor: grabbing; }
+.bl .bl-handle:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+.bl .bl-indent { flex: none; align-self: stretch; width: 1.25rem; margin-right: -0.375rem; position: relative; }
+.bl .bl-indent::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0.6875rem; border-left: 1px solid var(--border); }
+.bl .bl-toggle, .bl .bl-toggle-spacer { flex: none; width: 1.375rem; height: 1.375rem; }
+.bl .bl-toggle {
+  display: inline-grid; place-items: center; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; box-shadow: none; color: var(--muted-foreground); cursor: pointer;
+}
+.bl .bl-toggle:hover { background: var(--accent); color: var(--foreground); }
+.bl .bl-toggle:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+.bl .bl-toggle .icon { transition: transform 150ms var(--ease); }
+.bl .bl-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.bl .bl-id { flex: none; color: var(--muted-foreground); font-size: 0.75rem; font-variant-numeric: tabular-nums; min-width: 2rem; }
+.bl .bl-title {
+  flex: 0 1 auto; min-width: 0; min-height: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--foreground); font-weight: 500; text-decoration: none; border-radius: 3px;
+}
+.bl .backlog-child-row .bl-title { font-weight: 400; }
+.bl .bl-title:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in oklch, var(--foreground) 35%, transparent); }
+.bl .bl-title:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+.bl-progress, .bl-child-count, .bl-comments {
+  flex: none; display: inline-flex; align-items: center; gap: 0.25rem;
+  color: var(--muted-foreground); font-size: 0.75rem; font-variant-numeric: tabular-nums;
+}
+.bl-progress svg { color: var(--brand); }
+.bl-progress.is-complete { color: var(--success); }
+.bl-progress.is-complete svg { color: var(--success); }
+
+/* Property cells: icons by default; empty ones only appear on row hover/focus. */
+.bl .bl-prop { height: 1.75rem; padding: 0 0.375rem; gap: 0.25rem; font-weight: 400; }
+.bl .bl-prop-icon { width: 1.75rem; padding: 0; justify-content: center; }
+.bl .bl-prop-empty { color: var(--muted-foreground); opacity: 0; transition: opacity 120ms var(--ease); }
+.bl .bl-row:hover .bl-prop-empty, .bl .bl-prop-empty:focus-visible, .bl .bl-prop-empty[aria-expanded="true"] { opacity: 1; }
+.bl .bl-labels { display: inline-flex; align-items: center; gap: 0.25rem; }
+.bl .bl-labels .label-badge { height: 1.25rem; max-width: 7.5rem; padding: 0 0.4375rem; font-size: 0.6875rem; }
+.bl-labels-more { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 500; }
+.bl .bl-cell-due .due-badge { font-weight: 400; }
+
+/* Row menu: revealed on hover/focus, always reachable by Tab. */
+.bl .bl-icon-btn {
+  display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; min-width: 0; min-height: 0; padding: 0;
+  border: 0; border-radius: calc(var(--radius) - 4px); background: transparent; box-shadow: none; color: var(--muted-foreground); cursor: pointer;
+}
+.bl .bl-icon-btn:hover, .bl .bl-icon-btn[aria-expanded="true"] { background: var(--accent); color: var(--foreground); }
+.bl .bl-icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+.bl .bl-row-menu { opacity: 0; transition: opacity 120ms var(--ease); }
+.bl .bl-row:hover .bl-row-menu, .bl .bl-row-menu:focus-visible, .bl .bl-row-menu[aria-expanded="true"] { opacity: 1; }
+
+/* Drag feedback */
+.bl .backlog-dragging { opacity: 0.45; }
+.bl .bl-table tbody tr.backdrop-before td { box-shadow: inset 0 2px 0 var(--brand); }
+.bl .bl-table tbody tr.backdrop-into { background: color-mix(in oklch, var(--brand) 10%, transparent); }
+.bl .bl-table tbody tr.backdrop-into td { box-shadow: inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
+.bl .backlog-optimistic .bl-title { color: var(--muted-foreground); }
+
+/* Loading */
+.bl .bl-skeleton-row:hover { background: transparent; }
+.bl-skeleton { display: flex; align-items: center; gap: 0.625rem; padding: 0 0.75rem 0 1.875rem; }
+.bl-skeleton .ui-skeleton { height: 0.75rem; }
+.bl-skeleton .bl-skeleton-icon { width: 0.875rem; height: 0.875rem; flex: none; }
+.bl-skeleton .bl-skeleton-id { width: 1.75rem; flex: none; }
+.bl-skeleton .bl-skeleton-avatar { width: 1.25rem; height: 1.25rem; flex: none; border-radius: 999px; }
+.bl-skeleton-spacer { flex: 1; }
+
+.bl-footnote { display: flex; align-items: center; gap: 0.375rem; margin: 0; padding: 0 0.25rem; color: var(--muted-foreground); font-size: 0.75rem; }
+.bl-footnote .ui-kbd { margin: 0 0.125rem; }
+
+/* Touch: there is no hover, so show the row menu; drag is pointer-only, so
+   the handle steps aside and the row menu carries every move. */
+@media (hover: none) {
+  .bl .bl-row-menu { opacity: 1; }
+  .bl .bl-handle { display: none; }
+}
+
+@media (max-width: 1100px) {
+  .bl .bl-cell-estimate, .bl .bl-comments { display: none; }
+}
+@media (max-width: 900px) {
+  .bl .bl-cell-labels { display: none; }
+}
+@media (max-width: 640px) {
+  .bl .bl-cell-due, .bl .bl-footnote, .bl .bl-id { display: none; }
+  .bl .bl-table td { height: 2.75rem; }
+  .bl .bl-indent { width: 0.75rem; }
+  .bl .bl-indent::before { left: 0.4375rem; }
+  .bl .bl-quick-type-label, .bl .bl-progress, .bl .bl-child-count { display: none; }
+  .bl .bl-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+  .bl .bl-main { padding-block: 0.375rem; }
+  .bl .bl-handle { display: none; }
+  .bl .bl-cell-main { padding-left: 0.375rem; }
+  .bl .bl-row-menu { opacity: 1; }
+  .bl .bl-quick-input { font-size: 1rem; }
+}

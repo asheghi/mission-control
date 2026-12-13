@@ -1,43 +1,41 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ITEM_RELATIONSHIP_LABELS, WORK_ITEM_TYPE_LABELS } from "../../../domain/types";
-import { boundDiff, diffLines, formatTime, taskTypeAllowed, tokenizeInline } from "./helpers";
+import { Avatar, Button, Icon, Kbd, StatusIcon, TypeIcon, cn } from "../../ui";
+import type { IconName } from "../../ui";
+import { absoluteTime, relativeTime } from "../../lib/dates";
+import { useDirectory } from "../../lib/directory";
+import { boundDiff, diffLines, parseBlocks, tokenizeInline } from "./helpers";
+import { describeHistory, historySentence } from "./activity";
+import type { HistoryKind } from "./activity";
 import { ATTACHMENT_ACCEPT, filesFromDataTransfer, formatBytes } from "./attachments";
 import type { UploadedAttachment } from "./attachments";
 import * as api from "../../api.js";
-import {
-  DETAIL_PRIORITIES,
-  DETAIL_STATUSES,
-  DETAIL_WORK_ITEM_TYPES,
-  LABEL_NAME_MAX_LENGTH,
-  LABEL_SET_MAX,
-} from "./types";
 import type { BodyTab, DetailHistoryEntry, DetailItem, DetailParticipant, DetailState, DiffOperation, InlineToken } from "./types";
 
 /** Shown when the participant roster could not be loaded. */
 export const ROSTER_UNAVAILABLE_NOTE = "Some assignment or label options could not be loaded.";
-
-// Mirrors BOARD_COLUMN_LABELS so a status never reads differently here than it
-// does on the board column it came from.
-const STATUS_LABELS: Readonly<Record<string, string>> = {
-  todo: "To do",
-  doing: "Doing",
-  blocked: "Blocked",
-  done: "Done",
-};
 
 /**
  * The label for a work-item type, tolerating a value the domain has no label
  * for. A type the server sends that this build does not know is still shown
  * verbatim rather than rendered as `undefined`.
  */
-function typeLabel(type: string): string {
+export function typeLabel(type: string): string {
   return WORK_ITEM_TYPE_LABELS[type as keyof typeof WORK_ITEM_TYPE_LABELS] ?? type;
 }
 
 /** The label for a relative relationship name, with the same tolerance. */
 function relationshipLabel(name: string): string {
   return ITEM_RELATIONSHIP_LABELS[name as keyof typeof ITEM_RELATIONSHIP_LABELS] ?? name;
+}
+
+/** Mirrors the design system's status wording. */
+export const STATUS_TEXT: Readonly<Record<string, string>> = { todo: "To do", doing: "In progress", blocked: "Blocked", done: "Done" };
+
+/** "3 hours ago", with the exact instant on hover and for assistive tech. */
+export function TimeAgo({ iso, class: className }: { iso: string; class?: string }) {
+  return <time class={cn("dv-time", className)} dateTime={iso} title={absoluteTime(iso)}>{relativeTime(iso)}</time>;
 }
 
 /**
@@ -97,7 +95,7 @@ function InlineAttachment({ id, alt }: { id: number; alt: string }) {
   return <img class="attachment-inline" src={url} alt={alt || `Attachment ${id}`} loading="lazy" />;
 }
 
-/** Gallery previews are bounded small images, fetched only near the viewport. */
+/** Gallery previews are bounded small images, fetched only within a screen of the viewport. */
 function AttachmentThumbnail({ id, alt, mediaType, sizeBytes }: { id: number; alt: string; mediaType: string; sizeBytes: number }) {
   const container = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -106,17 +104,31 @@ function AttachmentThumbnail({ id, alt, mediaType, sizeBytes }: { id: number; al
     if (!previewable || container.current === null) return;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
-    }, { rootMargin: "100px" });
+    // One screen of look-ahead: a gallery opened below the fold is ready by
+    // the time it is scrolled to, while a long gallery still loads lazily.
+    }, { rootMargin: "100% 0px" });
     observer.observe(container.current);
     return () => observer.disconnect();
   }, [id, previewable]);
   return <div ref={container} class="attachment-thumbnail">
-    {previewable && visible ? <InlineAttachment id={id} alt={alt} /> : <span class="muted">{mediaType.startsWith("video/") ? "Video" : "Image"} · Open to view</span>}
+    {previewable && visible ? <InlineAttachment id={id} alt={alt} /> : (
+      <span class="dv-thumb-placeholder">
+        <Icon name={mediaType.startsWith("video/") ? "eye" : "paperclip"} size={18} />
+        <span>{mediaType.startsWith("video/") ? "Video" : "Image"}</span>
+      </span>
+    )}
   </div>;
 }
 
+/** Plain text with @mentions set off, so a reader sees who was notified. */
+function MentionText({ text }: { text: string }) {
+  const parts = text.split(/(?<=^|\s)(@[A-Za-z0-9][A-Za-z0-9_.-]*)/);
+  if (parts.length === 1) return <>{text}</>;
+  return <>{parts.map((part, index) => index % 2 === 1 ? <span key={index} class="dv-mention">{part}</span> : part)}</>;
+}
+
 function InlineMarkdown({ token }: { token: InlineToken }) {
-  if (token.kind === "text") return <>{token.text}</>;
+  if (token.kind === "text") return <MentionText text={token.text} />;
   if (token.kind === "strong") return <strong>{token.text}</strong>;
   if (token.kind === "em") return <em>{token.text}</em>;
   if (token.kind === "code") return <code translate={false}>{token.text}</code>;
@@ -126,187 +138,95 @@ function InlineMarkdown({ token }: { token: InlineToken }) {
     : <a href={token.link.href}>{token.text}</a>;
 }
 
+function InlineLine({ text }: { text: string }) {
+  return <>{tokenizeInline(text, location.origin).map((token, index) => <InlineMarkdown key={index} token={token} />)}</>;
+}
+
+/** Markdown-lite: headings, lists, quotes, code fences, and inline syntax. */
 export function Markdown({ children }: { children: string }) {
-  const paragraphs = children.split(/\n{2,}/);
+  const blocks = useMemo(() => parseBlocks(children), [children]);
   return (
     <div class="markdown">
-      {paragraphs.map((paragraph, paragraphIndex) => (
-        <p key={paragraphIndex}>
-          {paragraph.split("\n").map((line, lineIndex) => (
-            <span key={lineIndex}>
-              {lineIndex > 0 ? <br /> : null}
-              {tokenizeInline(line, location.origin).map((token, tokenIndex) => <InlineMarkdown key={tokenIndex} token={token} />)}
-            </span>
-          ))}
-        </p>
-      ))}
+      {blocks.map((block, blockIndex) => {
+        if (block.kind === "heading") {
+          const Tag = block.level === 1 ? "h3" : block.level === 2 ? "h4" : "h5";
+          return <Tag key={blockIndex} class={`md-h md-h${block.level}`}><InlineLine text={block.text} /></Tag>;
+        }
+        if (block.kind === "list") {
+          const items = block.items.map((item, itemIndex) => <li key={itemIndex}><InlineLine text={item} /></li>);
+          return block.ordered ? <ol key={blockIndex}>{items}</ol> : <ul key={blockIndex}>{items}</ul>;
+        }
+        if (block.kind === "code") return <pre key={blockIndex} class="md-code"><code translate={false}>{block.text}</code></pre>;
+        const lines = block.lines.map((line, lineIndex) => (
+          <span key={lineIndex}>{lineIndex > 0 ? <br /> : null}<InlineLine text={line} /></span>
+        ));
+        return block.kind === "quote" ? <blockquote key={blockIndex}><p>{lines}</p></blockquote> : <p key={blockIndex}>{lines}</p>;
+      })}
     </div>
   );
 }
 
-export function DetailHeader({ detail, children }: { detail: DetailState; children?: ComponentChildren }) {
-  const item = detail.item;
-  if (item === null) return null;
+/**
+ * The large, inline-editable title. It reads as plain text until hovered or
+ * focused; Enter saves (a title is one line), and a pasted line break becomes a
+ * space rather than an invisible newline in the stored title.
+ */
+export function TitleEditor({ detail }: { detail: DetailState }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // `field-sizing: content` grows the field natively; this keeps browsers that
+  // lack it from clipping a long title to one line.
+  useEffect(() => {
+    const element = ref.current;
+    if (element === null || CSS.supports("field-sizing", "content")) return;
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight}px`;
+  }, [detail.titleDraft]);
+  const invalid = detail.titleDraft.trim() === "";
   return (
-    <>
-      <a class="breadcrumb" href="#/board">← Back to board</a>
-      <div class="detail-head">
-        <div class="detail-title-area">
-          <h1 class="detail-page-title">Work item #{item.id}</h1>
-          <label for="detail-title" class="sr-only">Title</label>
-          <input
-            id="detail-title"
-            class="detail-title-input"
-            type="text"
-            name="title"
-            value={detail.titleDraft}
-            maxLength={256}
-            autoComplete="off"
-            aria-invalid={detail.titleDraft.trim() === ""}
-            aria-describedby="detail-title-state"
-            disabled={detail.deleting}
-            onFocus={() => detail.setTitleFocused(true)}
-            onInput={(event) => detail.setTitleDraft(event.currentTarget.value)}
-            onBlur={() => { detail.setTitleFocused(false); void detail.flushTitle(); }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter") return;
-              event.preventDefault();
-              void detail.flushTitle();
-            }}
-          />
-          <span id="detail-title-state" class="detail-save-state muted">{detail.titleStatus}</span>
-        </div>
-        {children}
-        <button
-          class="danger"
-          type="button"
-          aria-label={`Delete item #${item.id}`}
-          disabled={detail.deleting}
-          onClick={() => void detail.deleteItem()}
-        >
-          {detail.deleting ? "Deleting…" : "Delete item"}
-        </button>
-      </div>
-      <div class="detail-meta muted">
-        <span>created <time dateTime={item.createdAt}>{formatTime(item.createdAt)}</time></span>
-        {item.closedAt === null ? null : <span>· closed <time dateTime={item.closedAt}>{formatTime(item.closedAt)}</time></span>}
-      </div>
-    </>
-  );
-}
-
-export function FieldControls({ detail }: { detail: DetailState }) {
-  const item = detail.item;
-  if (item === null) return null;
-  const assigneeId = item.assignee?.id ?? null;
-  // The roster may not have loaded (or may have failed). An assignee that is
-  // not in the list must never be shown as "Unassigned": either the current
-  // assignee gets its own option, or the control is explicitly disabled and the
-  // reason is stated. Showing "Unassigned" for an assigned item would invite the
-  // user to "fix" a field that is already correct, and would silently clear the
-  // assignment on the next change.
-  const assigneeIsKnown = assigneeId !== null
-    && detail.participants.some((person) => person.id === assigneeId);
-  const rosterUnavailable = assigneeId !== null && !assigneeIsKnown;
-  const assigneeValue = assigneeId === null ? "" : String(assigneeId);
-  const busy = detail.fieldsBusy;
-  // The server refuses a Task with no parent ("A Task must have a parent"), so
-  // the option is withheld from a top-level item rather than offered and then
-  // rejected. The rule is stated where the user can see it, so a missing option
-  // reads as a rule instead of a bug.
-  const taskAllowed = taskTypeAllowed(item.parentId);
-  const typeOptions = taskAllowed
-    ? DETAIL_WORK_ITEM_TYPES
-    : DETAIL_WORK_ITEM_TYPES.filter((type) => type !== "task");
-  // A type this build does not know must stay selected and visible: without its
-  // own option the browser would fall back to the first one and the control
-  // would misreport the item, exactly as an unknown assignee would.
-  const typeIsUnknown = !DETAIL_WORK_ITEM_TYPES.includes(item.type);
-  return (
-    <fieldset class="detail-controls" aria-busy={busy} aria-label="Item fields">
-      {/* The label names the control; the hint sits BESIDE it, not inside it.
-          A span nested in a <label> joins the accessible name, so the combobox
-          would be announced as "Type Task is available once this item has a
-          parent." — a sentence where a name belongs — and the aria-describedby
-          reference would then repeat it. The hint keeps its describedby role. */}
-      <div class="detail-type-field">
-      <label for="detail-type">Type</label>
-      <select id="detail-type" value={item.type} disabled={busy || detail.deleting} aria-describedby={taskAllowed ? undefined : "detail-type-note"} onChange={(event) => {
-        const type = DETAIL_WORK_ITEM_TYPES.find((candidate) => candidate === event.currentTarget.value);
-        // Guard the server's own invariant on the client too: a Task with no
-        // parent is a 400, and this control must not be able to cause one.
-        if (type !== undefined && type !== item.type && (type !== "task" || taskAllowed)) {
-          detail.patchField({ type });
-        }
-      }}>
-        {typeOptions.map((type) => <option key={type} value={type}>{typeLabel(type)}</option>)}
-        {typeIsUnknown ? <option value={item.type}>{typeLabel(item.type)}</option> : null}
-      </select>
-      {taskAllowed ? null : (
-        <span id="detail-type-note" class="detail-field-note muted">
-          {typeLabel("task")} requires a parent.
-        </span>
-      )}
-      </div>
-      <label>Status
-        <select value={item.status} disabled={busy || detail.deleting} onChange={(event) => {
-          const status = DETAIL_STATUSES.find((candidate) => candidate === event.currentTarget.value);
-          if (status !== undefined) detail.patchField({ status });
-        }}>
-          {DETAIL_STATUSES.map((status) => <option key={status} value={status}>{STATUS_LABELS[status] ?? status}</option>)}
-        </select>
-      </label>
-      <label>Priority
-        <select value={String(item.priority)} disabled={busy || detail.deleting} onChange={(event) => {
-          const value = Number(event.currentTarget.value);
-          const priority = DETAIL_PRIORITIES.find((candidate) => candidate === value);
-          if (priority !== undefined) detail.patchField({ priority });
-        }}>
-          {DETAIL_PRIORITIES.map((priority) => <option key={priority} value={priority}>P{priority}</option>)}
-        </select>
-      </label>
-      <label>Assignee
-        <select
-          value={assigneeValue}
-          disabled={busy || detail.deleting || rosterUnavailable}
-          aria-describedby={rosterUnavailable ? "detail-assignee-note" : undefined}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (value === "") detail.patchField({ assigneeId: null });
-            else {
-              const nextId = Number(value);
-              if (Number.isSafeInteger(nextId) && detail.participants.some((person) => person.id === nextId)) {
-                detail.patchField({ assigneeId: nextId });
-              }
-            }
-          }}>
-          <option value="">Unassigned</option>
-          {detail.participants.map((person) => <option key={person.id} value={String(person.id)}>{person.name}{person.kind === "agent" ? " (agent)" : ""}</option>)}
-          {/* Keep the real assignee selected and visible when the roster has
-              not supplied it, so the control never misreports the item. */}
-          {rosterUnavailable && item.assignee !== null
-            ? <option value={String(item.assignee.id)}>{item.assignee.name}{item.assignee.kind === "agent" ? " (agent)" : ""}</option>
-            : null}
-        </select>
-        {rosterUnavailable ? (
-          <span id="detail-assignee-note" class="detail-field-note muted">
-            {ROSTER_UNAVAILABLE_NOTE} This item stays assigned to {item.assignee?.name ?? "its current assignee"}; reopen the page to change it.
-          </span>
-        ) : null}
-      </label>
-    </fieldset>
+    <div class="dv-title-field">
+      <label for="detail-title" class="sr-only">Title</label>
+      <textarea
+        ref={ref}
+        id="detail-title"
+        class="dv-title"
+        name="title"
+        rows={1}
+        value={detail.titleDraft}
+        maxLength={256}
+        autoComplete="off"
+        spellcheck
+        aria-invalid={invalid}
+        aria-describedby="detail-title-state"
+        disabled={detail.deleting}
+        onFocus={() => detail.setTitleFocused(true)}
+        onInput={(event) => {
+          const raw = event.currentTarget.value;
+          const value = raw.replace(/\r?\n/g, " ");
+          if (value !== raw) event.currentTarget.value = value;
+          detail.setTitleDraft(value);
+        }}
+        onBlur={() => { detail.setTitleFocused(false); void detail.flushTitle(); }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") { event.currentTarget.blur(); return; }
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          void detail.flushTitle();
+        }}
+      />
+      <span id="detail-title-state" class={cn("dv-save-state", invalid && "is-invalid")} aria-hidden={detail.titleStatus === "" ? "true" : undefined}>
+        {detail.titleStatus}
+      </span>
+    </div>
   );
 }
 
 /**
- * One relationship row: the item's id, its type, its status, and its title,
- * linked to that item's detail route.
+ * One relationship row in the Links card: status glyph, id, and title, linked
+ * to that item's detail route.
  *
- * The link text carries the id and title, which is what a reader needs to
- * identify the item; the type and status chips are beside it. Both facts are
- * pushed into `aria-describedby` text as well, because a chip is a visual
- * affordance — a screen-reader user must not have to infer "Bug / Blocked" from
- * two adjacent labels the link does not own.
+ * The type and status are visual affordances, so both facts are pushed into
+ * `aria-describedby` text as well — a screen-reader user must not have to
+ * infer "Bug / Blocked" from glyphs the link does not own.
  *
  * `relationshipId` is supplied only for a group whose rows can be removed. A
  * hierarchy row has no link id, so it gets no remove button rather than a
@@ -324,77 +244,26 @@ export function RelationshipRow({ item, relationshipId, relationshipName, busy, 
 }) {
   const descriptionId = `relationship-${item.id}-${relationshipName}-description`;
   return (
-    <li class="relationship-row">
-      <span class="chip" aria-hidden="true">{typeLabel(item.type)}</span>
-      <span class={`chip status-chip status-${item.status}`} aria-hidden="true">{STATUS_LABELS[item.status] ?? item.status}</span>
-      <a href={`#/item/${item.id}`} aria-describedby={descriptionId}>#{item.id} {item.title}</a>
+    <li class={cn("relationship-row dv-link-row", item.status === "done" && "is-done")}>
+      <span class="dv-link-status" title={STATUS_TEXT[item.status] ?? item.status}><StatusIcon status={item.status} /></span>
+      <a href={`#/item/${item.id}`} aria-describedby={descriptionId}>
+        <span class="dv-id">#{item.id}</span>
+        <span class="dv-link-title">{item.title}</span>
+      </a>
       <span id={descriptionId} class="sr-only">
-        Type: {typeLabel(item.type)}. Status: {STATUS_LABELS[item.status] ?? item.status}. Priority P{item.priority}.{item.assignee === null ? " Unassigned." : ` Assigned to ${item.assignee.name}.`}
+        Type: {typeLabel(item.type)}. Status: {STATUS_TEXT[item.status] ?? item.status}. Priority P{item.priority}.{item.assignee === null ? " Unassigned." : ` Assigned to ${item.assignee.name}.`}
       </span>
       {relationshipId === undefined || onRemove === undefined ? null : (
         <button
-          class="button-invisible relationship-remove"
+          class="relationship-remove dv-icon-btn dv-reveal"
           type="button"
           aria-label={`Remove ${relationshipLabel(relationshipName)} relationship with item #${item.id} ${item.title}`}
+          title="Remove link"
           disabled={busy}
           onClick={() => onRemove(relationshipId)}
-        >Remove</button>
+        ><Icon name="x" size={14} /></button>
       )}
     </li>
-  );
-}
-
-export function LabelsEditor({ detail }: { detail: DetailState }) {
-  const suggestions = detail.labels.filter((label) => !detail.selectedLabelNames.includes(label.name));
-  const busy = detail.labelsBusy;
-  return (
-    <section class="card detail-labels" aria-labelledby="detail-labels-heading" aria-busy={busy}>
-      <div class="labels-head">
-        <h2 id="detail-labels-heading" class="labels-title">Labels</h2>
-        {detail.selectedLabelNames.length === 0 ? <span class="muted">No labels</span> : null}
-        {detail.selectedLabelNames.map((name) => (
-          <span class="chip label-chip label-filter" key={name}>
-            {name}
-            <button
-              class="chip-remove"
-              type="button"
-              aria-label={`Remove label ${name}`}
-              disabled={busy || detail.deleting}
-              onClick={() => detail.removeLabel(name)}
-            >×</button>
-          </span>
-        ))}
-      </div>
-      {detail.labelNotice === "" ? null : <div class="notice-banner detail-label-notice">{detail.labelNotice}</div>}
-      {suggestions.length === 0 ? null : (
-        <div class="labels-suggestions" aria-label="Suggested labels">
-          {suggestions.map((label) => (
-            <button class="label-suggestion" type="button" key={label.id} disabled={busy || detail.deleting}
-              onClick={() => detail.addLabel(label.name)}>+ {label.name}</button>
-          ))}
-        </div>
-      )}
-      <form class="labels-add" onSubmit={(event) => { event.preventDefault(); detail.addLabel(detail.labelDraft); }}>
-        <label class="sr-only" for="detail-label-input">Add label</label>
-        <input
-          id="detail-label-input"
-          class="label-input"
-          value={detail.labelDraft}
-          list="detail-label-options"
-          autoComplete="off"
-          name="label"
-          maxLength={LABEL_NAME_MAX_LENGTH}
-          placeholder="Add label…"
-          disabled={busy || detail.deleting}
-          aria-describedby="detail-label-limit"
-          onInput={(event) => detail.setLabelDraft(event.currentTarget.value)}
-        />
-        <datalist id="detail-label-options">{suggestions.map((label) => <option key={label.id} value={label.name} />)}</datalist>
-        <span id="detail-label-limit" class="muted">
-          Up to {LABEL_SET_MAX} labels, {LABEL_NAME_MAX_LENGTH} characters each ({detail.selectedLabelNames.length}/{LABEL_SET_MAX} used).
-        </span>
-      </form>
-    </section>
   );
 }
 
@@ -405,9 +274,15 @@ function nextTab(key: string, current: BodyTab): BodyTab | null {
   return null;
 }
 
+/**
+ * The description: a borderless surface that previews markdown and switches
+ * to a plain editor. Clicking empty space in the preview starts editing, so
+ * the page behaves like a document rather than a form.
+ */
 export function BodyEditor({ detail }: { detail: DetailState }) {
   const previewRef = useRef<HTMLButtonElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const bodyFileRef = useRef<HTMLInputElement>(null);
 
   /** Upload, then append the references to the description draft. */
@@ -432,60 +307,81 @@ export function BodyEditor({ detail }: { detail: DetailState }) {
     event.preventDefault();
     selectTab(tab, true);
   };
+  const startEditing = (event: MouseEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("a, img, video, button") || detail.deleting) return;
+    if (window.getSelection()?.toString()) return;
+    detail.setBodyTab("edit");
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  const empty = detail.bodyDraft.trim() === "";
   return (
-    <section class="card detail-body" aria-labelledby="description-heading">
-      <h2 id="description-heading" class="sr-only">Description</h2>
-      <div class="tabbar" role="tablist" aria-label="Description view">
-        <button ref={previewRef} class="tab" type="button" role="tab" id="body-tab-preview" aria-controls="body-panel-preview"
-          aria-selected={detail.bodyTab === "preview"} tabIndex={detail.bodyTab === "preview" ? 0 : -1}
-          onClick={() => selectTab("preview")} onKeyDown={(event) => tabKey(event, "preview")}>Preview</button>
-        <button ref={editRef} class="tab" type="button" role="tab" id="body-tab-edit" aria-controls="body-panel-edit"
-          aria-selected={detail.bodyTab === "edit"} tabIndex={detail.bodyTab === "edit" ? 0 : -1}
-          onClick={() => selectTab("edit")} onKeyDown={(event) => tabKey(event, "edit")}>Edit</button>
-        <span class="detail-save-state muted">{detail.bodyStatus}</span>
+    <section class="dv-description" aria-labelledby="description-heading">
+      <div class="dv-section-head">
+        <h2 id="description-heading" class="dv-section-title">Description</h2>
+        <span class="dv-save-state">{detail.bodyStatus}</span>
+        <div class="dv-segmented" role="tablist" aria-label="Description view">
+          <button ref={previewRef} class="dv-segment" type="button" role="tab" id="body-tab-preview" aria-controls="body-panel-preview"
+            aria-selected={detail.bodyTab === "preview"} tabIndex={detail.bodyTab === "preview" ? 0 : -1}
+            onClick={() => selectTab("preview")} onKeyDown={(event) => tabKey(event, "preview")}><Icon name="eye" size={13} />Preview</button>
+          <button ref={editRef} class="dv-segment" type="button" role="tab" id="body-tab-edit" aria-controls="body-panel-edit"
+            aria-selected={detail.bodyTab === "edit"} tabIndex={detail.bodyTab === "edit" ? 0 : -1}
+            onClick={() => selectTab("edit")} onKeyDown={(event) => tabKey(event, "edit")}><Icon name="pencil" size={13} />Edit</button>
+        </div>
       </div>
-      <div id="body-panel-preview" role="tabpanel" aria-labelledby="body-tab-preview" tabIndex={0} hidden={detail.bodyTab !== "preview"}>
-        <div class="detail-body-text"><Markdown>{detail.bodyDraft === "" ? "*(no description)*" : detail.bodyDraft}</Markdown></div>
+      <div id="body-panel-preview" class="dv-body-preview" role="tabpanel" aria-labelledby="body-tab-preview" tabIndex={0}
+        hidden={detail.bodyTab !== "preview"} onClick={startEditing}>
+        <div class={cn("detail-body-text", empty && "is-empty")}>
+          {empty ? <div class="markdown"><p class="dv-placeholder">Add a description…</p></div> : <Markdown>{detail.bodyDraft}</Markdown>}
+        </div>
       </div>
       <div
         id="body-panel-edit"
         role="tabpanel"
         aria-labelledby="body-tab-edit"
-        tabIndex={0}
         hidden={detail.bodyTab !== "edit"}
-        class={bodyDrop.dragging ? "is-dragging" : undefined}
+        class={cn("dv-body-edit", bodyDrop.dragging && "is-dragging")}
         onDragOver={bodyDrop.handlers.onDragOver}
         onDragLeave={bodyDrop.handlers.onDragLeave}
         onDrop={bodyDrop.handlers.onDrop}
       >
         <label class="sr-only" for="detail-body-input">Edit description</label>
-        <textarea id="detail-body-input" class="body-editor" rows={10} value={detail.bodyDraft}
+        <textarea ref={inputRef} id="detail-body-input" class="body-editor dv-body-input" rows={8} value={detail.bodyDraft}
           maxLength={100_000}
           name="description"
-          placeholder="Describe the work (markdown-lite: *italic*, **bold**, `code`, links)…"
+          placeholder="Describe the work. Markdown-lite: *italic*, **bold**, `code`, [links](url). Paste or drop images."
           onFocus={() => detail.setBodyFocused(true)}
           onBlur={() => { detail.setBodyFocused(false); void detail.flushBody(); }}
           onInput={(event) => detail.setBodyDraft(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) {
+              event.preventDefault();
+              selectTab("preview", true);
+            }
+          }}
           onPaste={(event) => {
             const files = filesFromDataTransfer(event.clipboardData);
             if (files.length === 0) return;
             event.preventDefault();
             attachToBody(files);
           }} />
-        <input
-          ref={bodyFileRef}
-          id="detail-body-file"
-          class="sr-only"
-          type="file"
-          multiple
-          accept={ATTACHMENT_ACCEPT}
-          onChange={(event) => {
-            const files = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = "";
-            attachToBody(files);
-          }}
-        />
-        <label for="detail-body-file" class="attachment-pick attachment-pick-inline">Add images or videos</label>
+        <div class="dv-body-foot">
+          <input
+            ref={bodyFileRef}
+            id="detail-body-file"
+            class="sr-only"
+            type="file"
+            multiple
+            accept={ATTACHMENT_ACCEPT}
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              attachToBody(files);
+            }}
+          />
+          <label for="detail-body-file" class="attachment-pick attachment-pick-inline dv-pick"><Icon name="paperclip" size={14} />Attach</label>
+          <span class="dv-hint"><Kbd>Esc</Kbd> to preview</span>
+        </div>
       </div>
     </section>
   );
@@ -526,8 +422,8 @@ function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean) {
 }
 
 /**
- * The attachment list for one work item: a drop target, a file picker, and the
- * files already attached.
+ * The attachment gallery for one work item: a drop zone with a file picker,
+ * per-file upload progress, and a thumbnail grid of what is attached.
  *
  * Uploads are independent and reported per file, because a batch of screenshots
  * should not fail as a unit and a 200 MB video should not look like one opaque
@@ -536,48 +432,48 @@ function useFileDrop(onFiles: (files: File[]) => void, enabled: boolean) {
 export function AttachmentsPanel({ detail }: { detail: DetailState }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const upload = detail.uploads;
-  const picker = (
-    <input
-      ref={inputRef}
-      id="detail-attachment-input"
-      class="sr-only"
-      type="file"
-      multiple
-      accept={ATTACHMENT_ACCEPT}
-      onChange={(event) => {
-        const files = Array.from(event.currentTarget.files ?? []);
-        // Reset first: picking the same file twice must still fire a change.
-        event.currentTarget.value = "";
-        if (files.length > 0) void upload.uploadFiles(detail.id ?? 0, files);
-      }}
-    />
-  );
   const drop = useFileDrop((files) => void upload.uploadFiles(detail.id ?? 0, files), detail.id !== null && !detail.deleting);
 
   return (
-    <section class="card detail-attachments" aria-labelledby="attachments-heading" aria-busy={upload.busy}>
-      <div class="attachments-head">
-        <h2 id="attachments-heading">Attachments</h2>
-        {detail.attachments.length === 0 ? <span class="muted">None</span> : <span class="muted">{detail.attachments.length}</span>}
-      </div>
+    <section class="detail-attachments dv-attachments" aria-labelledby="attachments-heading" aria-busy={upload.busy}>
+      <h2 id="attachments-heading" class="sr-only">Attachments</h2>
       <div
-        class={`attachment-drop${drop.dragging ? " is-dragging" : ""}`}
+        class={cn("attachment-drop dv-drop", drop.dragging && "is-dragging")}
         onDragOver={drop.handlers.onDragOver}
         onDragLeave={drop.handlers.onDragLeave}
         onDrop={drop.handlers.onDrop}
       >
-        <label for="detail-attachment-input" class="attachment-pick">Add images or videos</label>
-        {picker}
-        <span class="muted">Drop or paste files here; markdown image syntax inserts them inline.</span>
+        <span class="dv-drop-icon"><Icon name="download" size={18} /></span>
+        <span class="dv-drop-text">
+          <span>Drop images or videos here, or{" "}
+            <label for="detail-attachment-input" class="attachment-pick dv-drop-pick">browse files</label>
+          </span>
+          <span class="dv-hint">PNG, JPEG, WebP, GIF up to 20 MB · MP4, WebM up to 250 MB. Reference one in markdown to show it inline.</span>
+        </span>
+        <input
+          ref={inputRef}
+          id="detail-attachment-input"
+          class="sr-only"
+          type="file"
+          multiple
+          accept={ATTACHMENT_ACCEPT}
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            // Reset first: picking the same file twice must still fire a change.
+            event.currentTarget.value = "";
+            if (files.length > 0) void upload.uploadFiles(detail.id ?? 0, files);
+          }}
+        />
       </div>
       {upload.notice === "" ? null : (
-        <div class="notice-banner attachment-notice" role="status">
-          {upload.notice}
-          <button type="button" class="chip-remove" aria-label="Dismiss" onClick={upload.dismissNotice}>×</button>
+        <div class="attachment-notice dv-inline-notice" role="status">
+          <Icon name="alert" size={14} />
+          <span>{upload.notice}</span>
+          <button type="button" class="dv-icon-btn" aria-label="Dismiss" onClick={upload.dismissNotice}><Icon name="x" size={14} /></button>
         </div>
       )}
       {upload.uploads.length === 0 ? null : (
-        <ul class="attachment-uploads">
+        <ul class="attachment-uploads dv-uploads">
           {upload.uploads.map((item) => (
             <li class={`attachment-upload is-${item.state}`} key={item.id}>
               <span class="attachment-upload-name">{item.filename}</span>
@@ -588,26 +484,34 @@ export function AttachmentsPanel({ detail }: { detail: DetailState }) {
                     ? "Uploaded"
                     : `${formatBytes(item.loaded)} / ${formatBytes(item.total)}`}
               </span>
+              {item.state === "uploading" || item.state === "queued" ? (
+                <span class="dv-upload-bar" aria-hidden="true"><span style={`width:${item.total > 0 ? Math.round((item.loaded / item.total) * 100) : 0}%`} /></span>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
-      {detail.attachments.length === 0 ? null : (
-        <ul class="attachment-list">
+      {detail.attachments.length === 0 ? (
+        <p class="dv-empty-line">No attachments yet.</p>
+      ) : (
+        <ul class="attachment-list dv-gallery">
           {detail.attachments.map((attachment) => (
-            <li class="attachment-row" key={attachment.id}>
+            <li class="attachment-row dv-tile" key={attachment.id}>
               <AttachmentThumbnail id={attachment.id} alt={attachment.filename} mediaType={attachment.mediaType} sizeBytes={attachment.sizeBytes} />
-              <a href={attachment.contentPath} onClick={(event) => { event.preventDefault(); detail.openAttachment(attachment.id); }}>
-                {attachment.filename}
-              </a>
-              <span class="muted">{attachment.mediaType} · {formatBytes(attachment.sizeBytes)}</span>
+              <div class="dv-tile-meta">
+                <a href={attachment.contentPath} title={`Open ${attachment.filename}`} onClick={(event) => { event.preventDefault(); detail.openAttachment(attachment.id); }}>
+                  {attachment.filename}
+                </a>
+                <span class="dv-hint">{attachment.mediaType} · {formatBytes(attachment.sizeBytes)}</span>
+              </div>
               <button
                 type="button"
-                class="chip-remove"
+                class="dv-icon-btn dv-tile-remove"
                 aria-label={`Delete attachment ${attachment.filename}`}
+                title="Delete attachment"
                 disabled={detail.deleting}
                 onClick={() => detail.removeAttachment(attachment.id)}
-              >×</button>
+              ><Icon name="trash" size={14} /></button>
             </li>
           ))}
         </ul>
@@ -633,6 +537,8 @@ export function CommentComposer({ detail }: { detail: DetailState }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const listId = `mention-options-${detail.id ?? "unknown"}`;
+  const directory = useDirectory();
+  const me = directory.me;
 
   /**
    * Upload pasted or dropped files, then append their references to the draft.
@@ -670,90 +576,126 @@ export function CommentComposer({ detail }: { detail: DetailState }) {
     input.setSelectionRange(inserted.caret, inserted.caret);
   };
   const activeOption = detail.mention?.options[detail.mention.activeIndex];
+  const avatarColor = (participant: DetailParticipant): string | undefined =>
+    directory.participants.find((candidate) => candidate.id === participant.id)?.avatarColor;
   return (
-    <form
-      class={`composer card${drop.dragging ? " is-dragging" : ""}`}
-      onSubmit={(event) => { event.preventDefault(); detail.submitComment(); }}
-      onDragOver={drop.handlers.onDragOver}
-      onDragLeave={drop.handlers.onDragLeave}
-      onDrop={drop.handlers.onDrop}
-    >
-      <label for="detail-comment">Add a comment</label>
-      <textarea
-        ref={inputRef}
-        id="detail-comment"
-        rows={3}
-        name="comment"
-        maxLength={100_000}
-        value={detail.commentDraft}
-        placeholder="Write a comment; use @ to mention someone…"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={detail.mention !== null}
-        aria-controls={listId}
-        aria-activedescendant={activeOption === undefined ? undefined : `${listId}-${activeOption.id}`}
-        onInput={(event) => detail.setCommentDraft(event.currentTarget.value, event.currentTarget.selectionStart ?? 0)}
-        onPaste={(event) => {
-          // Pasting a screenshot is the common case; text paste is untouched.
-          const files = filesFromDataTransfer(event.clipboardData);
-          if (files.length === 0) return;
-          event.preventDefault();
-          attach(files);
-        }}
-        onKeyDown={(event) => {
-          if (detail.mention !== null) {
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    <div class="dv-composer-row">
+      <span class="dv-gutter" aria-hidden="true">
+        {me === null ? <span class="ui-avatar ui-avatar-md ui-avatar-empty"><Icon name="user" size={14} /></span>
+          : <Avatar name={me.name} kind={me.kind} color={me.avatarColor} size="md" />}
+      </span>
+      <form
+        class={cn("composer dv-composer", drop.dragging && "is-dragging")}
+        onSubmit={(event) => { event.preventDefault(); detail.submitComment(); }}
+        onDragOver={drop.handlers.onDragOver}
+        onDragLeave={drop.handlers.onDragLeave}
+        onDrop={drop.handlers.onDrop}
+      >
+        <label for="detail-comment" class="sr-only">Add a comment</label>
+        <div class="dv-composer-field">
+          <textarea
+            ref={inputRef}
+            id="detail-comment"
+            class="dv-composer-input"
+            rows={2}
+            name="comment"
+            maxLength={100_000}
+            value={detail.commentDraft}
+            placeholder="Leave a comment… Use @ to mention someone."
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={detail.mention !== null}
+            aria-controls={listId}
+            aria-activedescendant={activeOption === undefined ? undefined : `${listId}-${activeOption.id}`}
+            onInput={(event) => detail.setCommentDraft(event.currentTarget.value, event.currentTarget.selectionStart ?? 0)}
+            onPaste={(event) => {
+              // Pasting a screenshot is the common case; text paste is untouched.
+              const files = filesFromDataTransfer(event.clipboardData);
+              if (files.length === 0) return;
               event.preventDefault();
-              detail.moveMention(event.key === "ArrowDown" ? 1 : -1);
-              return;
-            }
-            if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && activeOption !== undefined) {
-              event.preventDefault();
-              choose(activeOption);
-              return;
-            }
-            if (event.key === "Escape") {
-              event.preventDefault();
-              detail.closeMention();
-              return;
-            }
-          }
-          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-            event.preventDefault();
-            detail.submitComment();
-          }
-        }}
-      />
-      <div id={listId} class="mention-list" role="listbox" aria-label="Mention suggestions" hidden={detail.mention === null}>
-        {detail.mention?.options.map((participant, index) => (
-          <div id={`${listId}-${participant.id}`} class={`mention-option${index === detail.mention?.activeIndex ? " highlighted" : ""}`}
-            role="option" aria-selected={index === detail.mention?.activeIndex}
-            key={participant.id} onMouseDown={(event) => { event.preventDefault(); choose(participant); }} onClick={() => choose(participant)}>
-            @{participant.name} {participant.kind === "agent" ? <span class="muted">agent</span> : null}
+              attach(files);
+            }}
+            onKeyDown={(event) => {
+              if (detail.mention !== null) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  detail.moveMention(event.key === "ArrowDown" ? 1 : -1);
+                  return;
+                }
+                if ((event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) && activeOption !== undefined) {
+                  event.preventDefault();
+                  choose(activeOption);
+                  return;
+                }
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  detail.closeMention();
+                  return;
+                }
+              }
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                detail.submitComment();
+              }
+            }}
+          />
+          <div id={listId} class="mention-list dv-mentions" role="listbox" aria-label="Mention suggestions" hidden={detail.mention === null}>
+            {detail.mention?.options.map((participant, index) => {
+              const color = avatarColor(participant);
+              return (
+                <div id={`${listId}-${participant.id}`} class={cn("mention-option", index === detail.mention?.activeIndex && "highlighted")}
+                  role="option" aria-selected={index === detail.mention?.activeIndex}
+                  key={participant.id} onMouseDown={(event) => { event.preventDefault(); choose(participant); }} onClick={() => choose(participant)}>
+                  <Avatar name={participant.name} kind={participant.kind} size="xs" {...(color !== undefined ? { color } : {})} />
+                  <span class="dv-mention-name">@{participant.name}</span>
+                  {participant.kind === "agent" ? <span class="dv-hint">agent</span> : null}
+                </div>
+              );
+            })}
           </div>
-        ))}
-      </div>
-      <div class="composer-actions">
-        <input
-          ref={fileRef}
-          id="detail-comment-file"
-          class="sr-only"
-          type="file"
-          multiple
-          accept={ATTACHMENT_ACCEPT}
-          onChange={(event) => {
-            const files = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = "";
-            attach(files);
-          }}
-        />
-        <label for="detail-comment-file" class="attachment-pick attachment-pick-inline">Attach</label>
-        <span class="muted">Ctrl/⌘+Enter to post</span>
-        <button class="primary" type="submit" disabled={detail.commentBusy || detail.commentDraft.trim() === ""}>{detail.commentBusy ? "Posting…" : "Post comment"}</button>
-      </div>
-    </form>
+        </div>
+        <div class="composer-actions dv-composer-actions">
+          <input
+            ref={fileRef}
+            id="detail-comment-file"
+            class="sr-only"
+            type="file"
+            multiple
+            accept={ATTACHMENT_ACCEPT}
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              attach(files);
+            }}
+          />
+          <label for="detail-comment-file" class="attachment-pick attachment-pick-inline dv-pick" title="Attach images or videos"><Icon name="paperclip" size={14} /><span>Attach</span></label>
+          <span class="dv-hint dv-composer-hint"><Kbd>Ctrl</Kbd><Kbd>↵</Kbd> to post</span>
+          <Button size="sm" type="submit" icon="send" loading={detail.commentBusy} disabled={detail.commentDraft.trim() === ""}>
+            {detail.commentBusy ? "Posting…" : "Comment"}
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }
+
+/** The small glyph a history line is drawn with. */
+export const HISTORY_ICONS: Readonly<Record<HistoryKind, IconName>> = {
+  created: "plus",
+  title: "pencil",
+  body: "list",
+  status: "target",
+  priority: "chart",
+  type: "layers",
+  assignee: "user",
+  label: "tag",
+  parent: "cornerDownRight",
+  link: "link",
+  due: "calendar",
+  estimate: "hash",
+  order: "backlog",
+  other: "activity",
+};
 
 /**
  * One description change. The row's `+n/−n` counts and its diff are both
@@ -769,13 +711,17 @@ function HistoryBody({ entry, expanded, onToggle }: { entry: DetailHistoryEntry;
   const operations = bounded?.operations ?? EMPTY_DIFF;
   const added = operations.reduce((total, operation) => operation.type === "add" ? total + 1 : total, 0);
   const removed = operations.reduce((total, operation) => operation.type === "del" ? total + 1 : total, 0);
+  const description = describeHistory(entry);
   return (
-    <div class="history-diff-group">
-      <button class="history-entry diff-row" type="button" aria-expanded={expanded} onClick={onToggle}>
-        <time class="muted" dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time>{" "}
-        <span class="diff-label">description changed</span>
-        {expanded ? <span class="diff-stat"><span class="diff-stat-add">+{added}</span>{" "}<span class="diff-stat-del">−{removed}</span></span> : <span class="diff-stat muted">View changes</span>}
-        <em class="muted"> — {entry.actorName}</em><span class="diff-caret" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+    <li class="history-diff-group dv-history-item">
+      <button class="history-entry diff-row dv-history-row" type="button" aria-expanded={expanded} onClick={onToggle}>
+        <span class="dv-event-icon" aria-hidden="true"><Icon name={HISTORY_ICONS[description.kind]} size={12} /></span>
+        <span class="dv-history-text">
+          <strong>{entry.actorName}</strong> <span class="diff-label">{description.verb}</span>
+          {expanded ? <span class="diff-stat"> <span class="diff-stat-add">+{added}</span>{" "}<span class="diff-stat-del">−{removed}</span></span> : <span class="diff-stat dv-hint"> · View changes</span>}
+        </span>
+        <TimeAgo iso={entry.createdAt} />
+        <Icon name={expanded ? "chevronDown" : "chevronRight"} size={14} class="diff-caret" />
       </button>
       <pre class="diff-box" hidden={!expanded} tabIndex={0} aria-label={`Description change by ${entry.actorName}`}>
         {operations.map((operation, index) => <span class={`diff-line ${operation.type}`} key={index}>{operation.type === "add" ? "+" : operation.type === "del" ? "−" : " "} {operation.line}{"\n"}</span>)}
@@ -783,7 +729,7 @@ function HistoryBody({ entry, expanded, onToggle }: { entry: DetailHistoryEntry;
             change would misrepresent what the edit did. */}
         {bounded?.truncated === true ? <span class="diff-truncated muted">…diff truncated for display; open the item history for the full change.</span> : null}
       </pre>
-    </div>
+    </li>
   );
 }
 
@@ -809,24 +755,59 @@ function newestFirst(entries: readonly DetailHistoryEntry[]): readonly DetailHis
   });
 }
 
+/** A before/after value in an expanded history row. */
+function HistoryValue({ label, value }: { label: string; value: string | null }) {
+  return <div class="dv-history-value"><span class="dv-hint">{label}</span><span class={value === null ? "dv-hint" : undefined}>{value ?? "—"}</span></div>;
+}
+
+/** The full audit trail: every change, expandable to its before/after values. */
 export function History({ detail }: { detail: DetailState }) {
   const entries = useMemo(() => newestFirst(detail.history), [detail.history]);
   return (
-    <section class="card detail-history" aria-labelledby="history-heading">
-      <h2 id="history-heading">History</h2>
-      {entries.length === 0 ? <p class="muted">No history yet.</p> : entries.map((entry) => entry.field === "body" && (typeof entry.oldValue === "string" || typeof entry.newValue === "string")
-        ? <HistoryBody key={entry.id} entry={entry} expanded={detail.expandedHistory.has(entry.id)} onToggle={() => detail.toggleHistory(entry.id)} />
-        : <div class="history-diff-group" key={entry.id}>
-            <button class="history-entry diff-row" type="button" aria-expanded={detail.expandedHistory.has(entry.id)} onClick={() => detail.toggleHistory(entry.id)}>
-              <time class="muted" dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time>{" "}
-              <span>{entry.field} changed</span><em class="muted"> — {entry.actorName}</em>
-              <span class="diff-caret" aria-hidden="true">{detail.expandedHistory.has(entry.id) ? "▾" : "▸"}</span>
-            </button>
-            <div class="history-values" hidden={!detail.expandedHistory.has(entry.id)}>
-              {entry.oldValue === null && entry.newValue === null ? entry.field : <><div><span class="muted">Before: </span>{entry.oldValue ?? "∅"}</div><div><span class="muted">After: </span>{entry.newValue ?? "∅"}</div></>}
-            </div>
-          </div>)}
+    <section class="detail-history dv-history" aria-labelledby="history-heading">
+      <h2 id="history-heading" class="sr-only">History</h2>
+      {entries.length === 0 ? <p class="dv-empty-line">No history yet.</p> : (
+        <ol class="dv-history-list">
+          {entries.map((entry) => {
+            if (entry.field === "body" && (typeof entry.oldValue === "string" || typeof entry.newValue === "string")) {
+              return <HistoryBody key={entry.id} entry={entry} expanded={detail.expandedHistory.has(entry.id)} onToggle={() => detail.toggleHistory(entry.id)} />;
+            }
+            const description = describeHistory(entry);
+            const expanded = detail.expandedHistory.has(entry.id);
+            return (
+              <li class="history-diff-group dv-history-item" key={entry.id}>
+                <button class="history-entry diff-row dv-history-row" type="button" aria-expanded={expanded} onClick={() => detail.toggleHistory(entry.id)}
+                  title={historySentence(entry.actorName, description)}>
+                  <span class="dv-event-icon" aria-hidden="true"><Icon name={HISTORY_ICONS[description.kind]} size={12} /></span>
+                  <span class="dv-history-text"><strong>{entry.actorName}</strong> {description.verb}<ChangeValues from={description.from} to={description.to} /></span>
+                  <TimeAgo iso={entry.createdAt} />
+                  <Icon name={expanded ? "chevronDown" : "chevronRight"} size={14} class="diff-caret" />
+                </button>
+                <div class="history-values dv-history-values" hidden={!expanded}>
+                  <HistoryValue label="Field" value={entry.field} />
+                  <HistoryValue label="Before" value={entry.oldValue} />
+                  <HistoryValue label="After" value={entry.newValue} />
+                  <HistoryValue label="When" value={absoluteTime(entry.createdAt)} />
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </section>
+  );
+}
+
+/** "To do → In progress" as quiet chips; either side may be absent. */
+export function ChangeValues({ from, to }: { from: string | null; to: string | null }) {
+  if (from === null && to === null) return null;
+  return (
+    <span class="dv-change">
+      {" "}
+      {from !== null ? <span class={cn("dv-chip", to !== null && "is-old")}>{from}</span> : null}
+      {from !== null && to !== null ? <Icon name="arrowRight" size={12} class="dv-change-arrow" /> : null}
+      {to !== null ? <span class="dv-chip">{to}</span> : null}
+    </span>
   );
 }
 
@@ -839,4 +820,9 @@ export function History({ detail }: { detail: DetailState }) {
 export function DetailStatus({ detail, children }: { detail: DetailState; children?: ComponentChildren }) {
   const message = detail.loading ? "Loading item…" : detail.refreshing ? "Refreshing item…" : detail.announcement || children;
   return <div class="detail-live" role="status" aria-live="polite" aria-atomic="true">{message}</div>;
+}
+
+/** The type glyph and id, as the breadcrumb and sub-item rows show them. */
+export function ItemKey({ item }: { item: Pick<DetailItem, "id" | "type"> }) {
+  return <span class="dv-key"><TypeIcon type={item.type} size={14} /><span class="dv-id">#{item.id}</span></span>;
 }

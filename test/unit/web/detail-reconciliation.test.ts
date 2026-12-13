@@ -20,6 +20,8 @@ const item: DetailItem = {
   closedAt: null,
   parentId: null,
   labels: [],
+  dueDate: null,
+  estimate: null,
 };
 
 describe("quick-field reconciliation", () => {
@@ -42,6 +44,16 @@ describe("quick-field reconciliation", () => {
   test("an explicit unassign intent is distinct from no pending intent", () => {
     const reconciled = reconcileItem(item, new Map([["assigneeId", null]]), [owner, other]);
     expect(reconciled.assignee).toBeNull();
+    expect(reconciled.status).toBe("todo");
+  });
+
+  test("pending due-date and estimate intents survive a stale payload", () => {
+    const reconciled = reconcileItem({ ...item, dueDate: "2026-01-01", estimate: 3 }, new Map<FieldName, FieldValue>([
+      ["dueDate", "2026-02-14"],
+      ["estimate", null],
+    ]), [owner, other]);
+    expect(reconciled.dueDate).toBe("2026-02-14");
+    expect(reconciled.estimate).toBeNull();
     expect(reconciled.status).toBe("todo");
   });
 });

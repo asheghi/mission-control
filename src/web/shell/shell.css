@@ -65,15 +65,21 @@ body { font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.5; -we
 
 .app-main { min-width: 0; display: flex; flex-direction: column; }
 .mobile-header { display: none; }
-.content { flex: 1; width: 100%; max-width: none; margin: 0; padding: 0; outline: none; }
+/* Views own their own frame (.page-header/.page-body); the legacy
+   `main.content` padding and max-width rules in styles.css must not inset them. */
+.app-main main.content { flex: 1; width: 100%; max-width: none; margin: 0; padding: 0; outline: none; }
 .sidebar-scrim { display: none; }
 .skip-link { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 100; padding: 0.375rem 0.75rem; border-radius: calc(var(--radius) - 2px); background: var(--primary); color: var(--primary-foreground); font-weight: 600; transform: translateY(-150%); }
 .skip-link:focus { transform: translateY(0); }
 
+@keyframes sidebar-in { from { transform: translateX(-100%); } }
+
 @media (max-width: 900px) {
   .app-layout { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: fixed; inset: 0 auto 0 0; width: min(18rem, 85vw); transform: translateX(-100%); transition: transform 200ms var(--ease); box-shadow: var(--shadow-xl); }
-  .nav-open .sidebar { transform: none; }
+  .sidebar { position: fixed; inset: 0 auto 0 0; width: min(18rem, 85vw); display: none; box-shadow: var(--shadow-xl); }
+  /* A closed drawer is out of layout entirely, so it can never sit half on
+     screen (after a resize, say) or be reached by Tab. Opening slides it in. */
+  .nav-open .sidebar { display: flex; animation: sidebar-in 200ms var(--ease); }
   .nav-open .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 25; background: var(--overlay); }
   .sidebar-close { display: inline-flex; }
   .mobile-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 0.5rem; height: var(--header-height); padding: 0 0.75rem; border-bottom: 1px solid var(--border); background: color-mix(in oklch, var(--background) 85%, transparent); backdrop-filter: blur(8px); }

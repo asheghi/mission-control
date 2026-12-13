@@ -15,6 +15,7 @@ import {
   normalizeLabelName,
   normalizeLabelSet,
   normalizeLinkUrl,
+  parseBlocks,
   parseItemId,
   taskTypeAllowed,
   tokenizeInline,
@@ -241,5 +242,26 @@ describe("relationship item-id validation", () => {
     expect(taskTypeAllowed(null)).toBe(false);
     expect(taskTypeAllowed(1)).toBe(true);
     expect(taskTypeAllowed(0)).toBe(true);
+  });
+});
+
+describe("parseBlocks", () => {
+  test("headings, lists, quotes, code, and paragraphs", () => {
+    const blocks = parseBlocks("## Done when\n\n- one\n- two\n  continued\n\n1. first\n2) second\n\n> quoted\n> more\n\n```\nconst a = 1;\n```\nplain\nline");
+    expect(blocks).toEqual([
+      { kind: "heading", level: 2, text: "Done when" },
+      { kind: "list", ordered: false, items: ["one", "two continued"] },
+      { kind: "list", ordered: true, items: ["first", "second"] },
+      { kind: "quote", lines: ["quoted", "more"] },
+      { kind: "code", text: "const a = 1;" },
+      { kind: "paragraph", lines: ["plain", "line"] },
+    ]);
+  });
+
+  test("an id reference and deep headings stay safe", () => {
+    expect(parseBlocks("#5 is related")).toEqual([{ kind: "paragraph", lines: ["#5 is related"] }]);
+    expect(parseBlocks("###### tiny")).toEqual([{ kind: "heading", level: 3, text: "tiny" }]);
+    expect(parseBlocks("")).toEqual([]);
+    expect(parseBlocks("```\nunterminated")).toEqual([{ kind: "code", text: "unterminated" }]);
   });
 });

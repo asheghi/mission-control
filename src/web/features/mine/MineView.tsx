@@ -1,91 +1,267 @@
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+// My work — a personal inbox: everything assigned to or mentioning the
+// signed-in participant, grouped by status, urgent and overdue work first.
+import type { JSX } from "preact";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { WorkStatus } from "../../../domain/types";
 import * as api from "../../api.js";
+import { openCreateItem } from "../../lib/bus";
+import { localToday } from "../../lib/dates";
+import { useDirectory } from "../../lib/directory";
+import type { Directory } from "../../lib/directory";
 import { isTerminalAuthError } from "../../public-errors.js";
 import { safeErrorMessage } from "../../shell/safe-error";
 import type { ViewComponentProps } from "../../shell/types";
-import { minePageFromResponse, priorityLabel, statusLabel } from "./data";
-import type { MineItem } from "./data";
+import {
+  Avatar,
+  Badge,
+  Button,
+  cn,
+  DueBadge,
+  EmptyState,
+  Icon,
+  LabelBadge,
+  LinkButton,
+  PRIORITY_LABELS,
+  PriorityIcon,
+  PropertyTrigger,
+  Skeleton,
+  STATUS_LABELS,
+  StatusIcon,
+  StatusPicker,
+  TabsList,
+  toast,
+  TypeIcon,
+} from "../../ui";
+import { groupMineRows, mineHashForTab, mineRowsFromResponse, mineTabCounts, mineTabFromHash } from "./data";
+import type { MineRow, MineTab } from "./data";
 
-const mineStatuses = new Set(["todo", "doing", "blocked", "done"]);
+const PAGE_SIZE = 100;
+/** Enough for any personal inbox; beyond this the list says it is partial. */
+const MAX_PAGES = 10;
 
-function statusFromHash(hash: string): string {
-  const query = hash.split("?")[1];
-  if (!query) return "";
-  const value = new URLSearchParams(query).get("status") ?? "";
-  return mineStatuses.has(value) ? value : "";
+interface MineApi {
+  myWork: (params: Record<string, string | number>) => Promise<unknown>;
+  updateItem: (id: number, patch: Record<string, unknown>) => Promise<unknown>;
+}
+const mineApi = api as unknown as MineApi;
+
+function MineRowItem({ row, directory, onStatus }: { row: MineRow; directory: Directory; onStatus: (id: number, status: WorkStatus) => void }) {
+  const { item } = row;
+  const href = `#/item/${item.id}`;
+  const done = item.status === "done";
+  const onClick = (event: JSX.TargetedMouseEvent<HTMLLIElement>): void => {
+    const target = event.target as HTMLElement;
+    if (target.closest("a, button, input, .ui-popover") !== null) return;
+    if (window.getSelection()?.toString()) return;
+    location.hash = href;
+  };
+  return (
+    <li class={cn("mine-row", done && "is-done")} data-id={String(item.id)} onClick={onClick}>
+      <StatusPicker
+        value={item.status}
+        onChange={(status) => onStatus(item.id, status)}
+        trigger={(props) => (
+          <PropertyTrigger triggerProps={props} label={`Status: ${STATUS_LABELS[item.status]}. Change status`} class="mine-status-trigger">
+            <StatusIcon status={item.status} size={15} />
+          </PropertyTrigger>
+        )}
+      />
+      <TypeIcon type={item.type} />
+      <span class="mine-id">{item.id}</span>
+      <a class="mine-title" href={href}>{item.title}</a>
+      <span class="mine-reasons">
+        {row.assigned ? <Badge tone="neutral" icon="user" class="mine-reason">Assigned</Badge> : null}
+        {row.mentioned ? <Badge tone="info" icon="message" class="mine-reason">Mentioned</Badge> : null}
+      </span>
+      <span class="mine-meta">
+        {item.labels.length > 0 ? (
+          <span class="mine-labels">
+            {item.labels.slice(0, 2).map((label) => (
+              <LabelBadge key={label.id} label={{ id: label.id, name: label.name, color: directory.labels.find((entry) => entry.id === label.id)?.color ?? "var(--muted-foreground)" }} />
+            ))}
+            {item.labels.length > 2 ? <span class="mine-more">+{item.labels.length - 2}</span> : null}
+          </span>
+        ) : null}
+        {item.dueDate !== null ? <DueBadge date={item.dueDate} done={done} /> : null}
+        <span class="mine-priority" title={`Priority: ${PRIORITY_LABELS[item.priority]} (P${item.priority})`}>
+          <PriorityIcon priority={item.priority} />
+          <span class="sr-only">Priority {PRIORITY_LABELS[item.priority]}</span>
+        </span>
+      </span>
+    </li>
+  );
+}
+
+function LoadingRows() {
+  return (
+    <div class="mine-skeleton" aria-hidden="true">
+      {[58, 72, 44, 64, 50].map((width, index) => (
+        <div key={index} class="mine-skeleton-row">
+          <Skeleton class="mine-sk-dot" />
+          <Skeleton style={`width:${width}%`} />
+          <Skeleton style="width:4rem;margin-left:auto" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function MineView({ refreshGeneration, onAuthenticationFailure }: ViewComponentProps) {
-  const [status, setStatus] = useState(() => statusFromHash(location.hash));
-  const [items, setItems] = useState<readonly MineItem[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const directory = useDirectory();
+  const [tab, setTab] = useState<MineTab>(() => mineTabFromHash(location.hash));
+  const [rows, setRows] = useState<readonly MineRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [partial, setPartial] = useState(false);
   const [error, setError] = useState("");
   const requestGeneration = useRef(0);
-  const loadingMoreRef = useRef(false);
+  const rowsRef = useRef<readonly MineRow[]>([]);
 
-  useEffect(() => {
-    const syncStatus = () => setStatus(statusFromHash(location.hash));
-    window.addEventListener("hashchange", syncStatus);
-    return () => window.removeEventListener("hashchange", syncStatus);
+  const publish = useCallback((next: readonly MineRow[]) => {
+    rowsRef.current = next;
+    setRows(next);
   }, []);
 
-  const load = useCallback(async (next?: string | null, append = false) => {
-    if (append && loadingMoreRef.current) return;
+  // One fetch covers every tab: a personal inbox is small, so the tabs and
+  // their counts are computed locally instead of paging per status.
+  const load = useCallback(async () => {
     const generation = ++requestGeneration.current;
-    if (append) {
-      loadingMoreRef.current = true;
-      setLoadingMore(true);
-    } else {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
-      setLoading(true);
-      setItems([]);
-      setCursor(null);
-    }
+    setLoading(true);
     setError("");
     try {
-      const params: Record<string, string | number> = { limit: 25 };
-      if (status) params.status = status;
-      if (next) params.cursor = next;
-      const page = minePageFromResponse(await api.myWork(params));
-      if (generation !== requestGeneration.current) return;
-      if (page === null) throw new Error("Unexpected response from the server.");
-      setItems((current) => append ? [...current, ...page.items] : [...page.items]);
-      setCursor(page.nextCursor);
+      const collected: MineRow[] = [];
+      const seen = new Set<number>();
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const params: Record<string, string | number> = { limit: PAGE_SIZE };
+        if (cursor !== null) params.cursor = cursor;
+        const page = mineRowsFromResponse(await mineApi.myWork(params));
+        if (generation !== requestGeneration.current) return;
+        if (page === null) throw new Error("Unexpected response from the server.");
+        for (const row of page.rows) {
+          if (seen.has(row.item.id)) continue;
+          seen.add(row.item.id);
+          collected.push(row);
+        }
+        cursor = page.nextCursor;
+        pages += 1;
+      } while (cursor !== null && pages < MAX_PAGES);
+      publish(collected);
+      setPartial(cursor !== null);
+      setLoaded(true);
     } catch (caught) {
       if (generation !== requestGeneration.current) return;
       if (isTerminalAuthError(caught)) onAuthenticationFailure();
       else setError(safeErrorMessage(caught));
     } finally {
-      if (generation === requestGeneration.current) {
-        setLoading(false);
-        setLoadingMore(false);
-        loadingMoreRef.current = false;
-      }
+      if (generation === requestGeneration.current) setLoading(false);
     }
-  }, [status, onAuthenticationFailure]);
+  }, [onAuthenticationFailure, publish]);
+
   useEffect(() => {
     void load();
-    return () => { requestGeneration.current += 1; loadingMoreRef.current = false; };
+    return () => { requestGeneration.current += 1; };
   }, [load, refreshGeneration]);
 
-  const changeStatus = (value: string) => {
-    const query = value ? `?status=${encodeURIComponent(value)}` : "";
-    const hash = `#/mine${query}`;
-    if (location.hash !== hash) location.hash = hash;
-    setStatus(value);
+  const changeTab = (next: MineTab): void => {
+    setTab(next);
+    // replaceState: the shell keys the view on the hash, so a hash write
+    // would remount (and refetch) for what is only a local filter.
+    const hash = mineHashForTab(next);
+    if (location.hash !== hash) history.replaceState(history.state ?? null, "", hash);
   };
-  return <section class="mine-view">
-    <header class="page-header"><div><h1>My work</h1><p>Items assigned to you or mentioning you.</p></div></header>
-    <label class="mine-filter">Status <select value={status} onChange={(event) => changeStatus((event.currentTarget as HTMLSelectElement).value)}><option value="">All statuses</option><option value="todo">To do</option><option value="doing">Doing</option><option value="blocked">Blocked</option><option value="done">Done</option></select></label>
-    <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{loadingMore ? "Loading more work…" : loading ? "Loading your work…" : ""}</p>
-    {error ? <div class="error-banner" role="alert">Could not load your work: {error} <button type="button" onClick={() => void load()}>Retry</button></div> : null}
-    {loading && !items.length ? <p>Loading your work…</p> : items.length === 0 ? <div class="mine-empty">{loading ? "Refreshing…" : "No work found for this filter."}</div> : <ul class="mine-list">{items.map(({ item, assigned, mentioned }) => <li key={item.id}>
-      <div class="mine-title"><a href={`#/item/${item.id}`}>#{item.id} {item.title}</a><span class="mine-reasons">{assigned && <span class="mine-badge">Assigned</span>}{mentioned && <span class="mine-badge">Mentioned</span>}</span></div>
-      <div class="mine-meta"><span class={`status status-${item.status}`}>{statusLabel(item.status)}</span><span>{priorityLabel(item.priority)}</span></div>
-    </li>)}</ul>}
-    <footer class="mine-footer">{items.length ? <span>{items.length} loaded</span> : null}{cursor && <button type="button" disabled={loadingMore} onClick={() => void load(cursor, true)}>{loadingMore ? "Loading…" : "Load more"}</button>}</footer>
-  </section>;
+
+  const changeStatus = (id: number, status: WorkStatus): void => {
+    const previous = rowsRef.current.find((row) => row.item.id === id);
+    if (previous === undefined) return;
+    publish(rowsRef.current.map((row) => row.item.id === id ? { ...row, item: { ...row.item, status } } : row));
+    mineApi.updateItem(id, { status }).then(
+      () => toast.success(`#${id} moved to ${STATUS_LABELS[status]}`),
+      (caught: unknown) => {
+        if (isTerminalAuthError(caught)) { onAuthenticationFailure(); return; }
+        publish(rowsRef.current.map((row) => row.item.id === id && row.item.status === status ? previous : row));
+        toast.error(`Could not update #${id}`, safeErrorMessage(caught));
+      },
+    );
+  };
+
+  const today = localToday();
+  const groups = useMemo(() => groupMineRows(rows, tab, today), [rows, tab, today]);
+  const counts = mineTabCounts(rows);
+  const me = directory.me;
+  const showSkeleton = loading && !loaded;
+
+  return (
+    <div class="page mine-view">
+      <div class="page-header">
+        <div class="page-header-title mine-heading">
+          {me !== null ? <Avatar name={me.name} kind={me.kind} color={me.avatarColor} size="md" /> : null}
+          <div>
+            <h1>My work</h1>
+            <p>{me !== null ? <>Assigned to or mentioning <strong>{me.name}</strong></> : "Items assigned to you or mentioning you"}</p>
+          </div>
+        </div>
+        <div class="page-header-actions">
+          <Button size="sm" icon="plus" onClick={() => openCreateItem(me !== null ? { assigneeId: me.id } : {})}>New item</Button>
+        </div>
+      </div>
+      <div class="page-toolbar mine-toolbar">
+        <TabsList<MineTab>
+          label="Filter my work"
+          idPrefix="mine-tab"
+          value={tab}
+          onChange={changeTab}
+          items={[
+            { value: "open", label: "Open", ...(loaded ? { count: counts.open } : {}) },
+            { value: "done", label: "Done", ...(loaded ? { count: counts.done } : {}) },
+            { value: "all", label: "All", ...(loaded ? { count: counts.all } : {}) },
+          ]}
+        />
+        {loading && loaded ? <span class="mine-refreshing" aria-hidden="true"><Icon name="loader" size={14} class="ui-spin" /></span> : null}
+      </div>
+      <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{loading ? (loaded ? "Refreshing your work…" : "Loading your work…") : ""}</p>
+
+      <div class="page-body mine-body">
+        {error !== "" ? (
+          <div class="error-banner mine-error" role="alert">
+            <Icon name="alert" size={16} />
+            <span>Could not load your work: {error}</span>
+            <Button variant="outline" size="sm" onClick={() => void load()}>Retry</Button>
+          </div>
+        ) : null}
+
+        {showSkeleton ? <LoadingRows /> : null}
+
+        {!showSkeleton && error === "" && groups.length === 0 ? (
+          tab === "done" ? (
+            <EmptyState icon="check" title="Nothing finished yet" description="Work you complete shows up here." class="mine-empty" />
+          ) : (
+            <EmptyState
+              icon="inbox"
+              title="Nothing on your plate"
+              description="Nothing is assigned to you and nobody has mentioned you. Pick something up from the backlog."
+              action={<LinkButton href="#/backlog" variant="outline" size="sm" icon="backlog">Browse backlog</LinkButton>}
+              class="mine-empty"
+            />
+          )
+        ) : null}
+
+        {groups.map((group) => (
+          <section key={group.status} class="mine-group" aria-labelledby={`mine-group-${group.status}`}>
+            <h2 id={`mine-group-${group.status}`} class="mine-group-header">
+              <StatusIcon status={group.status} />
+              <span>{STATUS_LABELS[group.status]}</span>
+              <span class="mine-group-count">{group.rows.length}</span>
+            </h2>
+            <ul class="mine-list">
+              {group.rows.map((row) => <MineRowItem key={row.item.id} row={row} directory={directory} onStatus={changeStatus} />)}
+            </ul>
+          </section>
+        ))}
+
+        {partial ? <p class="mine-partial">Showing your {rows.length} most recently updated items.</p> : null}
+      </div>
+    </div>
+  );
 }

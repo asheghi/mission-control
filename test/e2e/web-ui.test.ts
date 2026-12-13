@@ -21,7 +21,12 @@ import type { Browser, Page } from "../helpers/browser";
 import { findChromium, launchBrowser } from "../helpers/browser";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..");
-const BINARY = join(REPO_ROOT, "dist", "workboard");
+// WORKBOARD_E2E_BINARY overrides the binary (a path, or "source" to force
+// src/entry.ts): dist/ may hold a deployed binary that must not be rebuilt.
+const BINARY_OVERRIDE = process.env.WORKBOARD_E2E_BINARY;
+const BINARY = BINARY_OVERRIDE === "source"
+  ? join(REPO_ROOT, ".tmp", "no-binary")
+  : BINARY_OVERRIDE ?? join(REPO_ROOT, "dist", "workboard");
 const ENTRY = join(REPO_ROOT, "src", "entry.ts");
 const CHROMIUM = findChromium();
 
@@ -238,6 +243,15 @@ function skipWithoutChromium(): boolean {
   return true;
 }
 
+/** Sign out through the sidebar's account menu (the only sign-out control). */
+async function signOut(page: Page): Promise<void> {
+  await page.click("[data-action=account-menu]");
+  await page.waitFor(`[...document.querySelectorAll(".ui-popover:popover-open [role=menuitem]")].some((item) => item.textContent.includes("Sign out"))`, {
+    description: "the account menu",
+  });
+  await page.evaluate(`[...document.querySelectorAll(".ui-popover:popover-open [role=menuitem]")].find((item) => item.textContent.includes("Sign out")).click()`);
+}
+
 describe("web UI in a real browser", () => {
   test("serves the compiled binary when it is built, and the source otherwise", () => {
     if (skipWithoutChromium()) return;
@@ -263,7 +277,7 @@ describe("web UI in a real browser", () => {
     expect(await page.evaluate<string | null>(`localStorage.getItem("workboard.token")`)).toBe(board.token);
 
     expect(await page.text(".brand")).toContain("MissionControl");
-    expect(await page.allText(`nav[aria-label="Primary navigation"] a`)).toEqual(["Backlog", "Board", "All work", "My work"]);
+    expect(await page.allText(`nav[aria-label="Primary navigation"] a`)).toEqual(["Backlog", "Board", "All work", "My work", "Insights"]);
     expect(await page.count(".live-indicator")).toBe(1);
     // The shell marks the current page, so the URL and the navigation agree.
     expect(await page.text(`nav[aria-label="Primary navigation"] a[aria-current="page"]`)).toBe("Backlog");
@@ -418,7 +432,9 @@ describe("web UI in a real browser", () => {
 
     // The status filter narrows the table and is reflected in the URL, so the
     // view can be shared or reloaded.
-    await page.select(`.list-toolbar select[name="status"]`, "blocked");
+    await page.click(`.list-toolbar [data-facet="status"]`);
+    await page.waitFor(`document.querySelector(".ui-popover:popover-open [role=option]") !== null`, { description: "the status facet" });
+    await page.evaluate(`[...document.querySelectorAll(".ui-popover:popover-open [role=option]")].find((option) => option.textContent.includes("Blocked")).click()`);
     await page.waitFor(
       `document.querySelectorAll(".list-table tbody tr[data-id]").length > 0 &&
        Array.from(document.querySelectorAll(".list-table tbody tr[data-id]")).every((row) => row.querySelector(".status-blocked") !== null)`,
@@ -811,7 +827,7 @@ describe("web UI in a real browser", () => {
       if (skipWithoutChromium()) return;
       await signIn(page, board);
       await page.waitFor(`document.querySelector(".backlog-table") !== null`);
-      await page.click(".topbar-actions .button-invisible");
+      await signOut(page);
       await page.waitFor(`document.querySelector(".login") !== null`);
       // Control only the event transport; authentication and view requests still
       // reach the disposable server. End a connected stream, then refuse retry.
@@ -845,7 +861,7 @@ describe("web UI in a real browser", () => {
     await signIn(page, board);
     await page.waitFor(`document.querySelector(".backlog-table") !== null`, { description: "the signed-in shell" });
 
-    await page.click(".topbar-actions .button-invisible");
+    await signOut(page);
     await page.waitFor(`document.querySelector(".login") !== null`, { description: "the sign-in form" });
     expect(await page.evaluate(`localStorage.getItem("workboard.token")`)).toBeNull();
 

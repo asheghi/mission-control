@@ -1,7 +1,7 @@
 import { WORK_ITEM_TYPES } from "../../../domain/types";
 import type { Priority, WorkItemType, WorkStatus } from "../../../domain/types";
 import { LIST_STATUSES } from "./types";
-import type { ListAssignee, ListItem, ListLabel, ListParticipant } from "./types";
+import type { ListAssignee, ListItem, ListLabel, ListParticipant, TableItem } from "./types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -120,4 +120,63 @@ export function labelsFromResponse(response: unknown): readonly ListLabel[] | nu
     labels.push(label);
   }
   return labels;
+}
+
+// --- planning fields ---------------------------------------------------------
+//
+// `listPageFromResponse` validates the core row the list has always rendered
+// (and its tests pin that it drops everything else). The redesigned table also
+// shows due date, estimate, and timestamps, so this second pass reads exactly
+// those fields from the same raw rows. Missing fields mean "not set" (older
+// servers); a present field of the wrong shape rejects the page, the same
+// all-or-nothing rule as the core parser.
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface PlanningFields {
+  readonly dueDate: string | null;
+  readonly estimate: number | null;
+  readonly createdAt: string | null;
+  readonly updatedAt: string | null;
+  readonly closedAt: string | null;
+}
+
+function optionalInstant(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : undefined;
+}
+
+export function planningFromValue(value: unknown): PlanningFields | null {
+  if (!isRecord(value)) return null;
+  const due = value.dueDate;
+  const dueDate = due === undefined || due === null ? null : typeof due === "string" && DATE_ONLY.test(due) ? due : undefined;
+  const raw = value.estimate;
+  const estimate = raw === undefined || raw === null
+    ? null
+    : typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0 ? raw : undefined;
+  const createdAt = optionalInstant(value.createdAt);
+  const updatedAt = optionalInstant(value.updatedAt);
+  const closedAt = optionalInstant(value.closedAt);
+  if (dueDate === undefined || estimate === undefined || createdAt === undefined || updatedAt === undefined || closedAt === undefined) return null;
+  return { dueDate, estimate, createdAt, updatedAt, closedAt };
+}
+
+export interface TablePage {
+  readonly items: readonly TableItem[];
+  readonly nextCursor: string | null;
+}
+
+/** `listPageFromResponse` plus each row's planning fields. */
+export function tablePageFromResponse(response: unknown): TablePage | null {
+  const page = listPageFromResponse(response);
+  if (page === null || !isRecord(response) || !Array.isArray(response.data)) return null;
+  const rows = response.data as unknown[];
+  const items: TableItem[] = [];
+  for (let index = 0; index < page.items.length; index += 1) {
+    const item = page.items[index];
+    const planning = planningFromValue(rows[index]);
+    if (item === undefined || planning === null) return null;
+    items.push({ ...item, ...planning });
+  }
+  return { items, nextCursor: page.nextCursor };
 }

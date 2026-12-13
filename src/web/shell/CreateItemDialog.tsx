@@ -150,7 +150,7 @@ export function CreateItemDialog() {
     >
       <form class="create-item-form" onSubmit={(event) => void submit(event)} onKeyDown={onKeyDown}>
         <Input
-          ref={titleRef}
+          elementRef={titleRef}
           id="create-item-title"
           class="create-item-title"
           placeholder="Item title"

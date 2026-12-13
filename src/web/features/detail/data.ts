@@ -31,6 +31,20 @@ function isPriority(value: unknown): value is Priority {
   return typeof value === "number" && DETAIL_PRIORITIES.some((priority) => priority === value);
 }
 
+const DUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A YYYY-MM-DD calendar day; absent on older servers, so undefined reads as null. */
+function dueDateFromValue(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  return typeof value === "string" && DUE_DATE_PATTERN.test(value) ? value : undefined;
+}
+
+/** A non-negative integer estimate; absent on older servers, so undefined reads as null. */
+function estimateFromValue(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return null;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
 function participantFromValue(value: unknown): DetailParticipant | null {
   if (!isRecord(value) || !isId(value.id) || typeof value.name !== "string"
     || (value.kind !== "human" && value.kind !== "agent")) return null;
@@ -52,6 +66,9 @@ function itemFromValue(value: unknown): DetailItem | null {
     || (value.parentId !== undefined && value.parentId !== null && !isId(value.parentId)) || !Array.isArray(value.labels)) return null;
   const assignee = value.assignee === null ? null : participantFromValue(value.assignee);
   if (value.assignee !== null && assignee === null) return null;
+  const dueDate = dueDateFromValue(value.dueDate);
+  const estimate = estimateFromValue(value.estimate);
+  if (dueDate === undefined || estimate === undefined) return null;
   const labels: DetailLabel[] = [];
   for (const candidate of value.labels) {
     const label = labelFromValue(candidate);
@@ -72,13 +89,18 @@ function itemFromValue(value: unknown): DetailItem | null {
     closedAt: value.closedAt,
     parentId: value.parentId === undefined ? null : value.parentId,
     labels,
+    dueDate,
+    estimate,
   };
 }
 
 function commentFromValue(value: unknown): DetailComment | null {
   if (!isRecord(value) || !isId(value.id) || typeof value.body !== "string" || !isTimestamp(value.createdAt)) return null;
+  // `editedAt` is absent on servers that predate comment editing.
+  const editedAt = value.editedAt === undefined || value.editedAt === null ? null : value.editedAt;
+  if (editedAt !== null && !isTimestamp(editedAt)) return null;
   const author = participantFromValue(value.author);
-  return author === null ? null : { id: value.id, author, body: value.body, createdAt: value.createdAt };
+  return author === null ? null : { id: value.id, author, body: value.body, createdAt: value.createdAt, editedAt };
 }
 
 export function commentFromResponse(response: unknown): DetailComment | null {

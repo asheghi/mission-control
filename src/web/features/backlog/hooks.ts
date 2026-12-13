@@ -4,7 +4,7 @@ import { WORK_ITEM_TYPES } from "../../../domain/types";
 import { isTerminalAuthError } from "../../public-errors.js";
 import { backlogPageFromResponse, groupBacklog } from "./data";
 import { rootRefusalMessage } from "./moves";
-import type { BacklogItem, BacklogMove, BacklogMoveAttempt, BacklogState, BacklogViewProps } from "./types";
+import type { BacklogItem, BacklogItemPatch, BacklogMove, BacklogMoveAttempt, BacklogState, BacklogViewProps } from "./types";
 
 /**
  * The three backlog endpoints this view drives, injected rather than imported
@@ -222,6 +222,21 @@ export function useBacklog(api: BacklogApi, { refreshGeneration, onAuthenticatio
     setExpandedIds(next);
   }, [setExpandedIds]);
 
+  const setAllExpanded = useCallback((open: boolean): void => {
+    if (!open) {
+      setExpandedIds(new Set());
+      return;
+    }
+    const parents = new Set<number>();
+    for (const item of canonicalRef.current) if (item.parentId !== null) parents.add(item.parentId);
+    setExpandedIds(new Set(canonicalRef.current.filter((item) => parents.has(item.id)).map((item) => item.id)));
+  }, [setExpandedIds]);
+
+  const patchItem = useCallback((id: number, patch: BacklogItemPatch): void => {
+    if (!isActive()) return;
+    setCanonicalItems(canonicalRef.current.map((item) => item.id === id ? { ...item, ...patch } : item));
+  }, [isActive, setCanonicalItems]);
+
   const addItem = useCallback((title: string): void => {
     const trimmed = title.trim();
     if (!isActive() || trimmed === "" || adding) return;
@@ -266,6 +281,9 @@ export function useBacklog(api: BacklogApi, { refreshGeneration, onAuthenticatio
     setQuickAddType,
     refresh: () => { void refreshBacklog(); },
     toggle,
+    setAllExpanded,
+    patchItem,
+    reload: () => refreshBacklog(true),
     move,
     addItem,
   };

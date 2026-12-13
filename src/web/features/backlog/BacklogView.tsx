@@ -1,13 +1,42 @@
-import { useCallback, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import { WORK_ITEM_TYPE_LABELS } from "../../../domain/types";
-import type { WorkItemType } from "../../../domain/types";
+import type { Priority, WorkStatus } from "../../../domain/types";
 import * as api from "../../api.js";
+import { isTerminalAuthError } from "../../public-errors.js";
+import { openCreateItem } from "../../lib/bus";
+import { useDirectory } from "../../lib/directory";
+import {
+  AssigneePicker,
+  Avatar,
+  Button,
+  DropdownMenu,
+  DueBadge,
+  DueDatePicker,
+  EmptyState,
+  EstimateBadge,
+  EstimatePicker,
+  Icon,
+  LabelBadge,
+  LabelPicker,
+  PRIORITY_LABELS,
+  PriorityIcon,
+  PriorityPicker,
+  PropertyTrigger,
+  STATUS_LABELS,
+  Skeleton,
+  StatusIcon,
+  StatusPicker,
+  TypeIcon,
+  TypePicker,
+  cn,
+  toast,
+  useConfirm,
+} from "../../ui";
+import type { IconName, MenuEntry } from "../../ui";
 import { useBacklog } from "./hooks";
 import type { BacklogApi } from "./hooks";
 import {
-  BACKLOG_DIRECTION_MARKS,
-  BACKLOG_MOVE_DIRECTIONS,
   backlogDropTarget,
   backlogItemLabel,
   backlogMoveDirectionReason,
@@ -18,11 +47,14 @@ import {
   dropRefusalMessage,
   isDroppableRow,
 } from "./moves";
-import { BACKLOG_STATUS_LABELS, BACKLOG_TOP_LEVEL_TYPES } from "./types";
-import type { BacklogGroup, BacklogItem, BacklogMoveAction, BacklogTargets, BacklogViewProps } from "./types";
+import type { BacklogMoveDirection } from "./moves";
+import type { BacklogGroup, BacklogItem, BacklogItemPatch, BacklogMoveAction, BacklogTargets, BacklogViewProps } from "./types";
 
-/** Item, Type, Status, Priority, Assignee, Labels, Move. */
-const COLUMN_COUNT = 7;
+/** Item, Labels, Due, Estimate, Priority, Status, Assignee, Actions. */
+const COLUMN_COUNT = 8;
+
+/** Labels drawn in a row before the rest collapse into "+N". */
+const VISIBLE_LABELS = 2;
 
 /**
  * The backlog endpoints, narrowed from the shared client. The view owns the one
@@ -35,8 +67,20 @@ const backlogApi: BacklogApi = {
   reorderItem: (id, input) => api.reorderItem(id, input),
 };
 
+/** Alt+Arrow → move direction; the same gestures the row menu advertises. */
+const KEY_DIRECTIONS: Readonly<Record<string, BacklogMoveDirection>> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowRight: "indent",
+  ArrowLeft: "outdent",
+};
+
 function subTaskCount(count: number): string {
-  return `${count} ${count === 1 ? "sub-task" : "sub-tasks"}`;
+  return `${count} ${count === 1 ? "sub-item" : "sub-items"}`;
+}
+
+function errorMessage(caught: unknown): string | undefined {
+  return caught instanceof Error && caught.message !== "" ? caught.message : undefined;
 }
 
 /**
@@ -56,7 +100,86 @@ interface DragState {
   readonly nested: boolean;
 }
 
-interface BacklogRowsProps {
+/** Which control in a row should hold focus once a move re-renders it. */
+type FocusKey = "menu" | "title" | "handle";
+
+/**
+ * Done children per parent. The backlog read is open work only, so progress
+ * ("2 of 5 done") needs the finished items too; they are read separately and
+ * best-effort — a failure only hides the ring, it never blocks the backlog.
+ */
+const DONE_PAGE_LIMIT = 100;
+const DONE_MAX_PAGES = 10;
+
+function useDoneChildCounts(refreshGeneration: number): ReadonlyMap<number, number> | null {
+  const [counts, setCounts] = useState<ReadonlyMap<number, number> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const next = new Map<number, number>();
+      let cursor: string | null = null;
+      try {
+        for (let page = 0; page < DONE_MAX_PAGES; page += 1) {
+          const response = await api.listItems({ status: "done", limit: DONE_PAGE_LIMIT, ...(cursor !== null ? { cursor } : {}) }) as {
+            data?: unknown;
+            meta?: { nextCursor?: unknown };
+          };
+          if (!Array.isArray(response.data)) return;
+          for (const entry of response.data as Array<{ parentId?: unknown }>) {
+            if (typeof entry.parentId === "number") next.set(entry.parentId, (next.get(entry.parentId) ?? 0) + 1);
+          }
+          const nextCursor = response.meta?.nextCursor;
+          if (typeof nextCursor !== "string" || nextCursor === "") break;
+          cursor = nextCursor;
+        }
+        if (!cancelled) setCounts(next);
+      } catch {
+        // Progress is decoration on top of the backlog; the backlog's own read
+        // reports authentication and network failures.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [refreshGeneration]);
+  return counts;
+}
+
+function ProgressRing({ done, total }: { done: number; total: number }) {
+  const radius = 5;
+  const circumference = 2 * Math.PI * radius;
+  const fraction = total === 0 ? 0 : done / total;
+  return (
+    <span class={cn("bl-progress", done === total && total > 0 && "is-complete")} title={`${done} of ${total} sub-items done`}>
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+        <circle cx="7" cy="7" r={radius} fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="2" />
+        <circle
+          cx="7"
+          cy="7"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-dasharray={`${circumference * fraction} ${circumference}`}
+          transform="rotate(-90 7 7)"
+        />
+      </svg>
+      <span class="sr-only">{done} of {total} sub-items done</span>
+      <span aria-hidden="true">{done}/{total}</span>
+    </span>
+  );
+}
+
+interface RowCallbacks {
+  readonly onToggle: (id: number) => void;
+  readonly onMove: (action: BacklogMoveAction, focus: FocusKey) => void;
+  /** Reports a move the view refuses locally, so the reason is announced. */
+  readonly onRefuse: (itemId: number, message: string) => void;
+  readonly onDragStateChange: (state: DragState | null) => void;
+  readonly onUpdate: (item: BacklogItem, patch: BacklogItemPatch, wire: Record<string, unknown>) => void;
+  readonly onDelete: (item: BacklogItem) => void;
+}
+
+interface BacklogRowsProps extends RowCallbacks {
   readonly node: BacklogGroup;
   readonly level: number;
   readonly expanded: ReadonlySet<number>;
@@ -64,67 +187,180 @@ interface BacklogRowsProps {
   readonly dragging: DragState | null;
   readonly busy: boolean;
   readonly optimisticId: number | null;
-  readonly onToggle: (id: number) => void;
-  readonly onMove: (action: BacklogMoveAction) => void;
-  /** Reports a move the view refuses locally, so the reason is announced. */
-  readonly onRefuse: (itemId: number, message: string) => void;
-  readonly onDragStateChange: (state: DragState | null) => void;
+  readonly doneCounts: ReadonlyMap<number, number> | null;
 }
 
-/**
- * The keyboard controls for one row. They are plain buttons rather than hidden
- * key bindings so they are discoverable, reachable by Tab, and announced with
- * the row they act on — ordering is never pointer-only.
- *
- * All four directions are rendered for every row, in the same order. A row with
- * fewer legal moves therefore still offers the same four tab stops, and a
- * direction it cannot take is `aria-disabled` with the reason in its label
- * rather than a button that quietly disappears. `:disabled` is reserved for the
- * transient in-flight state, which is a different thing.
- */
-function RowMoveControls({ item, actions, targets, busy, onMove }: {
+function RowMenu({ item, actions, hasChildren, busy, onMove, onDelete }: {
   readonly item: BacklogItem;
   readonly actions: readonly BacklogMoveAction[];
-  readonly targets: BacklogTargets;
+  readonly hasChildren: boolean;
   readonly busy: boolean;
-  readonly onMove: (action: BacklogMoveAction) => void;
+  readonly onMove: (action: BacklogMoveAction, focus: FocusKey) => void;
+  readonly onDelete: (item: BacklogItem) => void;
 }) {
+  const moveEntry = (id: string, label: string, icon: IconName, shortcut?: string): MenuEntry => {
+    const available = actions.find((action) => action.id === id);
+    return {
+      label,
+      icon,
+      ...(shortcut !== undefined ? { shortcut } : {}),
+      disabled: busy || available === undefined,
+      onSelect: () => { if (available !== undefined) onMove(available, "menu"); },
+    };
+  };
+  const root = actions.find((action) => action.id === "root");
+  const items: MenuEntry[] = [
+    { label: "Open", icon: "externalLink", onSelect: () => { location.hash = `#/item/${item.id}`; } },
+    { label: "Add sub-item", icon: "plus", onSelect: () => openCreateItem({ parentId: item.id }) },
+    { kind: "separator" },
+    moveEntry("up", "Move up", "arrowUp", "Alt ↑"),
+    moveEntry("down", "Move down", "arrowDown", "Alt ↓"),
+    moveEntry("indent", "Indent", "cornerDownRight", "Alt →"),
+    moveEntry("outdent", "Outdent", "chevronLeft", "Alt ←"),
+    ...(root !== undefined ? [{ label: "Move to top level", icon: "arrowUp", disabled: busy, onSelect: () => onMove(root, "menu") } satisfies MenuEntry] : []),
+    { kind: "separator" },
+    {
+      label: hasChildren ? "Delete (has sub-items)" : "Delete",
+      icon: "trash",
+      destructive: true,
+      disabled: hasChildren,
+      onSelect: () => onDelete(item),
+    },
+  ];
   return (
-    <div class="backlog-move-controls">
-      {BACKLOG_MOVE_DIRECTIONS.map((direction) => {
-        const available = actions.find((action) => action.id === direction);
-        const label = available?.label ?? backlogMoveDirectionReason(targets, item, direction);
+    <DropdownMenu
+      items={items}
+      width={220}
+      trigger={(props) => {
+        const { ref, ...rest } = props;
         return (
           <button
-            class="backlog-move-button"
             type="button"
-            key={direction}
-            aria-label={label}
-            title={label}
-            aria-disabled={busy || available === undefined}
-            onClick={() => { if (!busy && available !== undefined) onMove(available); }}
+            ref={ref as (element: HTMLButtonElement | null) => void}
+            class="bl-icon-btn bl-row-menu"
+            data-focus-key="menu"
+            aria-label={`Actions for ${backlogItemLabel(item)}`}
+            title="Actions"
+            {...rest}
           >
-            <span aria-hidden="true">{BACKLOG_DIRECTION_MARKS[direction]}</span>
+            <Icon name="more" size={16} />
           </button>
         );
-      })}
-    </div>
+      }}
+    />
   );
 }
 
-function BacklogRows({
-  node,
-  level,
-  expanded,
-  targets,
-  dragging,
-  busy,
-  optimisticId,
-  onToggle,
-  onMove,
-  onRefuse,
-  onDragStateChange,
-}: BacklogRowsProps) {
+function RowProperties({ item, onUpdate }: { readonly item: BacklogItem; readonly onUpdate: RowCallbacks["onUpdate"] }) {
+  const directory = useDirectory();
+  const assignee = item.assignee === null ? null : directory.participants.find((participant) => participant.id === item.assignee?.id) ?? null;
+  const labelColor = (label: BacklogItem["labels"][number]): string =>
+    label.color !== "" ? label.color : directory.labels.find((entry) => entry.id === label.id)?.color ?? "var(--muted-foreground)";
+  const extraLabels = item.labels.length - VISIBLE_LABELS;
+
+  return (
+    <>
+      <td class="bl-cell bl-cell-labels" data-label="Labels">
+        <LabelPicker
+          align="end"
+          value={item.labels.map((label) => label.name)}
+          onChange={(names) => {
+            const labels = names.map((name) => {
+              const known = item.labels.find((label) => label.name.toLowerCase() === name.toLowerCase())
+                ?? directory.labels.find((label) => label.name.toLowerCase() === name.toLowerCase());
+              return { id: known?.id ?? -1, name, color: known?.color ?? "" };
+            });
+            onUpdate(item, { labels }, { labels: names });
+          }}
+          trigger={(props) => (
+            <PropertyTrigger triggerProps={props} label={item.labels.length === 0 ? "Add labels" : `Labels: ${item.labels.map((label) => label.name).join(", ")}`} class={cn("bl-prop", item.labels.length === 0 && "bl-prop-empty")}>
+              {item.labels.length === 0 ? <Icon name="tag" size={14} /> : (
+                <span class="bl-labels">
+                  {item.labels.slice(0, VISIBLE_LABELS).map((label) => (
+                    <LabelBadge key={label.id} label={{ id: label.id, name: label.name, color: labelColor(label) }} />
+                  ))}
+                  {extraLabels > 0 ? <span class="bl-labels-more">+{extraLabels}</span> : null}
+                </span>
+              )}
+            </PropertyTrigger>
+          )}
+        />
+      </td>
+      <td class="bl-cell bl-cell-due" data-label="Due">
+        <DueDatePicker
+          align="end"
+          value={item.dueDate}
+          onChange={(dueDate) => onUpdate(item, { dueDate }, { dueDate })}
+          trigger={(props) => (
+            <PropertyTrigger triggerProps={props} label={item.dueDate === null ? "Set due date" : `Due ${item.dueDate}`} class={cn("bl-prop", item.dueDate === null && "bl-prop-empty")}>
+              {item.dueDate === null ? <Icon name="calendar" size={14} /> : <DueBadge date={item.dueDate} />}
+            </PropertyTrigger>
+          )}
+        />
+      </td>
+      <td class="bl-cell bl-cell-estimate" data-label="Estimate">
+        <EstimatePicker
+          align="end"
+          value={item.estimate}
+          onChange={(estimate) => onUpdate(item, { estimate }, { estimate })}
+          trigger={(props) => (
+            <PropertyTrigger triggerProps={props} label={item.estimate === null ? "Set estimate" : `Estimate: ${item.estimate} points`} class={cn("bl-prop", item.estimate === null && "bl-prop-empty")}>
+              {item.estimate === null ? <Icon name="target" size={14} /> : <EstimateBadge estimate={item.estimate} />}
+            </PropertyTrigger>
+          )}
+        />
+      </td>
+      <td class="bl-cell bl-cell-icon" data-label="Priority">
+        <PriorityPicker
+          align="end"
+          value={item.priority}
+          onChange={(priority: Priority) => onUpdate(item, { priority }, { priority })}
+          trigger={(props) => (
+            <PropertyTrigger triggerProps={props} label={`Priority: ${PRIORITY_LABELS[item.priority]}`} class="bl-prop bl-prop-icon">
+              <PriorityIcon priority={item.priority} />
+            </PropertyTrigger>
+          )}
+        />
+      </td>
+      <td class="bl-cell bl-cell-icon" data-label="Status">
+        <StatusPicker
+          align="end"
+          value={item.status}
+          onChange={(status: WorkStatus) => onUpdate(item, { status }, { status })}
+          trigger={(props) => (
+            <PropertyTrigger triggerProps={props} label={`Status: ${STATUS_LABELS[item.status]}`} class="bl-prop bl-prop-icon">
+              <StatusIcon status={item.status} />
+            </PropertyTrigger>
+          )}
+        />
+      </td>
+      <td class="bl-cell bl-cell-icon" data-label="Assignee">
+        <AssigneePicker
+          align="end"
+          value={item.assignee?.id ?? null}
+          onChange={(assigneeId) => {
+            const participant = assigneeId === null ? null : directory.participants.find((entry) => entry.id === assigneeId) ?? null;
+            onUpdate(
+              item,
+              { assignee: participant === null ? null : { id: participant.id, name: participant.name, kind: participant.kind } },
+              { assigneeId },
+            );
+          }}
+          trigger={(props) => (
+            <PropertyTrigger triggerProps={props} label={`Assignee: ${item.assignee?.name ?? "Unassigned"}`} class="bl-prop bl-prop-icon">
+              {item.assignee === null
+                ? <span class="ui-avatar ui-avatar-sm ui-avatar-empty"><Icon name="user" size={12} /></span>
+                : <Avatar name={item.assignee.name} kind={item.assignee.kind} size="sm" {...(assignee !== null ? { color: assignee.avatarColor } : {})} />}
+            </PropertyTrigger>
+          )}
+        />
+      </td>
+    </>
+  );
+}
+
+function BacklogRows(props: BacklogRowsProps) {
+  const { node, level, expanded, targets, dragging, busy, optimisticId, doneCounts, onToggle, onMove, onRefuse, onDragStateChange } = props;
   const { item, children } = node;
   const hasChildren = children.length > 0;
   const isExpanded = hasChildren && expanded.has(item.id);
@@ -133,6 +369,8 @@ function BacklogRows({
   const isDragging = dragging?.itemId === item.id;
   const isDropRow = dragging !== null && dragging.rowId === item.id && isDroppableRow(targets, dragging.itemId, item.id);
   const rowRef = useRef<HTMLTableRowElement>(null);
+  const done = doneCounts?.get(item.id) ?? 0;
+  const total = children.length + done;
 
   /** Decide, from the pointer's position in the row, whether to nest or insert. */
   const dropMode = useCallback((event: JSX.TargetedDragEvent<HTMLTableRowElement>): boolean => {
@@ -143,14 +381,39 @@ function BacklogRows({
     return event.clientY > box.top + box.height / 2;
   }, []);
 
+  /** Alt+Arrow moves the row from anywhere inside it, outside open popovers. */
+  const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLTableRowElement>): void => {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const direction = KEY_DIRECTIONS[event.key];
+    if (direction === undefined) return;
+    const target = event.target as HTMLElement;
+    if (target.closest(".ui-popover") !== null) return;
+    event.preventDefault();
+    const action = actions.find((candidate) => candidate.id === direction);
+    if (action === undefined) {
+      onRefuse(item.id, `${backlogMoveDirectionReason(targets, item, direction)}.`);
+      return;
+    }
+    if (busy) return;
+    const key = target.dataset.focusKey;
+    onMove(action, key === "menu" || key === "handle" ? key : "title");
+  };
+
   return (
     <>
       <tr
         ref={rowRef}
         id={level > 1 ? backlogRowDomId(item.id) : undefined}
-        class={`${level === 1 ? "backlog-root-row" : "backlog-child-row"}${isDragging ? " backlog-dragging" : ""}${isDropRow ? (dragging.nested ? " backdrop-into" : " backdrop-before") : ""}${optimisticId === item.id ? " backlog-optimistic" : ""}`.trim()}
+        class={cn(
+          "bl-row",
+          level === 1 ? "backlog-root-row" : "backlog-child-row",
+          isDragging && "backlog-dragging",
+          isDropRow && (dragging.nested ? "backdrop-into" : "backdrop-before"),
+          optimisticId === item.id && "backlog-optimistic",
+        )}
         aria-level={level}
         data-row-id={String(item.id)}
+        onKeyDown={onKeyDown}
         onDragOver={(event) => {
           if (dragging === null || !isDroppableRow(targets, dragging.itemId, item.id)) return;
           event.preventDefault();
@@ -187,26 +450,22 @@ function BacklogRows({
             onRefuse(source.id, dropRefusalMessage(source, drop.parentId));
             return;
           }
-          onMove(action);
+          onMove(action, "handle");
         }}
       >
-        <td class="backlog-item-cell" data-label="Item">
-          <div class="backlog-item-title">
-            {/* The handle leads so every row's grip sits in one shared
-                column, root or child, and the guide spacers follow it: one
-                per ancestor level, each carrying the tree's dotted guide line
-                directly under the ancestor's toggle. Indentation and
-                hierarchy come from the same repeated element. */}
+        <td class="backlog-item-cell bl-cell-main" data-label="Item">
+          <div class="backlog-item-title bl-main">
             {/* The handle is a focusable, labelled control rather than a
-                decorative grip: dragging is one way to move a row, and the
-                buttons beside it are the other. */}
+                decorative grip: dragging is one way to move a row, and the row
+                menu and Alt+Arrow keys are the other. */}
             <span
-              class="backlog-drag-handle"
+              class="backlog-drag-handle bl-handle"
               role="button"
               tabIndex={0}
               draggable
-              aria-label={`Drag ${backlogItemLabel(item)} to reorder it`}
-              title={`Drag ${backlogItemLabel(item)}, or use the move buttons, to reorder it`}
+              data-focus-key="handle"
+              aria-label={`Drag ${backlogItemLabel(item)} to reorder it, or press Alt and an arrow key`}
+              title="Drag to reorder · Alt+↑↓ to move · Alt+←→ to outdent/indent"
               onDragStart={(event) => {
                 event.dataTransfer?.setData("text/plain", String(item.id));
                 if (event.dataTransfer !== null) event.dataTransfer.effectAllowed = "move";
@@ -216,17 +475,17 @@ function BacklogRows({
               onKeyDown={(event) => {
                 if (event.key !== "Enter" && event.key !== " ") return;
                 event.preventDefault();
-                // Keyboard users get the same gesture through the buttons; the
-                // handle itself only has to exist as a labelled target.
-                rowRef.current?.querySelector<HTMLButtonElement>(".backlog-move-button:not(:disabled)")?.focus();
+                // Enter on the handle opens the row's menu, where every move is
+                // listed with its keyboard shortcut.
+                rowRef.current?.querySelector<HTMLButtonElement>(".bl-row-menu")?.click();
               }}
             >
-              <span aria-hidden="true">{"\u22ee\u22ee"}</span>
+              <Icon name="grip" size={14} />
             </span>
-            {Array.from({ length: depth - 1 }, (_, index) => <span class="backlog-indent" key={index} aria-hidden="true" />)}
+            {Array.from({ length: depth - 1 }, (_, index) => <span class="bl-indent" key={index} aria-hidden="true" />)}
             {hasChildren ? (
               <button
-                class="backlog-toggle"
+                class="backlog-toggle bl-toggle"
                 type="button"
                 aria-expanded={isExpanded}
                 /* Names the rows this disclosure reveals — one id per direct
@@ -236,21 +495,28 @@ function BacklogRows({
                 aria-label={`${isExpanded ? "Collapse" : "Expand"} ${item.title} (${subTaskCount(children.length)})`}
                 onClick={() => onToggle(item.id)}
               >
-                <span aria-hidden="true">›</span>
+                <Icon name="chevronRight" size={14} />
               </button>
-            ) : <span class="backlog-toggle-spacer" aria-hidden="true" />}
-            <a href={`#/item/${item.id}`}><span class="muted">#{item.id}</span> {item.title}</a>
-            {hasChildren ? <span class="backlog-child-count" aria-hidden="true">{children.length}</span> : null}
+            ) : <span class="bl-toggle-spacer" aria-hidden="true" />}
+            <TypeIcon type={item.type} />
+            <span class="bl-id">#{item.id}</span>
+            <a class="bl-title" href={`#/item/${item.id}`} data-focus-key="title" title={item.title}>{item.title}</a>
+            {doneCounts !== null && total > 0 ? <ProgressRing done={done} total={total} /> : hasChildren ? (
+              <span class="bl-child-count" title={subTaskCount(children.length)} aria-hidden="true">
+                <Icon name="layers" size={12} />{children.length}
+              </span>
+            ) : null}
+            {item.commentCount > 0 ? (
+              <span class="bl-comments" title={`${item.commentCount} comment${item.commentCount === 1 ? "" : "s"}`}>
+                <Icon name="message" size={12} />{item.commentCount}
+              </span>
+            ) : null}
+            <span class="sr-only">{WORK_ITEM_TYPE_LABELS[item.type]}, {STATUS_LABELS[item.status]}, priority {PRIORITY_LABELS[item.priority]}</span>
           </div>
         </td>
-        <td data-label="Type"><span class="chip backlog-type-chip">{WORK_ITEM_TYPE_LABELS[item.type]}</span></td>
-        <td data-label="Status"><span class={`chip status-chip status-${item.status}`}>{BACKLOG_STATUS_LABELS[item.status]}</span></td>
-        <td data-label="Priority"><span class={`chip p${item.priority}`}>P{item.priority}</span></td>
-        <td data-label="Assignee">{item.assignee === null ? <span class="muted">Unassigned</span> : <span>{item.assignee.name}{item.assignee.kind === "agent" ? <span class="muted"> (agent)</span> : null}</span>}</td>
-        <td data-label="Labels"><div class="backlog-labels">{item.labels.map((label) => <span class="chip label-chip" key={label.id}>{label.name}</span>)}</div></td>
-        <td data-label="Move">
-          <RowMoveControls item={item} actions={actions} targets={targets} busy={busy} onMove={onMove} />
-          {actions.some((action) => action.id === "root") ? null : <span class="sr-only">This item cannot be moved to the top level.</span>}
+        <RowProperties item={item} onUpdate={props.onUpdate} />
+        <td class="bl-cell bl-cell-icon bl-cell-actions" data-label="Actions">
+          <RowMenu item={item} actions={actions} hasChildren={hasChildren} busy={busy} onMove={onMove} onDelete={props.onDelete} />
         </td>
       </tr>
       {/* Child rows are plain siblings of their parent inside the one
@@ -259,20 +525,7 @@ function BacklogRows({
           which is how the child rows once ended up as a misaligned sub-table
           instead of rows of the one shared grid. */}
       {isExpanded ? children.map((child) => (
-        <BacklogRows
-          key={child.item.id}
-          node={child}
-          level={level + 1}
-          expanded={expanded}
-          targets={targets}
-          dragging={dragging}
-          busy={busy}
-          optimisticId={optimisticId}
-          onToggle={onToggle}
-          onMove={onMove}
-          onRefuse={onRefuse}
-          onDragStateChange={onDragStateChange}
-        />
+        <BacklogRows key={child.item.id} {...props} node={child} level={level + 1} />
       )) : null}
     </>
   );
@@ -318,10 +571,37 @@ function describeDrop(
   };
 }
 
+function SkeletonRows() {
+  return (
+    <>
+      {[62, 48, 71, 39, 55, 66, 44].map((width, index) => (
+        <tr class="bl-row bl-skeleton-row" key={index} aria-hidden="true">
+          <td class="bl-cell-main" colSpan={COLUMN_COUNT}>
+            <div class="bl-skeleton">
+              <Skeleton class="bl-skeleton-icon" />
+              <Skeleton class="bl-skeleton-id" />
+              <Skeleton style={`width:${width}%`} />
+              <span class="bl-skeleton-spacer" />
+              <Skeleton class="bl-skeleton-icon" />
+              <Skeleton class="bl-skeleton-icon" />
+              <Skeleton class="bl-skeleton-avatar" />
+            </div>
+          </td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export function BacklogView(props: BacklogViewProps) {
   const backlog = useBacklog(backlogApi, props);
+  const doneCounts = useDoneChildCounts(props.refreshGeneration);
+  const [confirm, confirmDialog] = useConfirm();
   const [draft, setDraft] = useState("");
   const [dragging, setDragging] = useState<DragState | null>(null);
+  const pendingFocusRef = useRef<{ readonly rowId: number; readonly key: FocusKey } | null>(null);
+  const authFailureRef = useRef(props.onAuthenticationFailure);
+  authFailureRef.current = props.onAuthenticationFailure;
 
   // Rows the user can currently see: a collapsed parent's children are still
   // loaded, but they are not rows on screen, so they are not drop or step
@@ -340,144 +620,251 @@ export function BacklogView(props: BacklogViewProps) {
 
   const targets = useMemo(() => backlogMoveTargets(backlog.groups, visible), [backlog.groups, visible]);
   const levels = useMemo(() => backlogLevels(backlog.groups), [backlog.groups]);
+  const parentCount = targets.parents.size;
+  const anyExpanded = backlog.expanded.size > 0;
 
-  const move = useCallback((action: BacklogMoveAction): void => {
+  const move = useCallback((action: BacklogMoveAction, focus: FocusKey): void => {
     setDragging(null);
+    pendingFocusRef.current = { rowId: action.focusRowId ?? action.move.itemId, key: focus };
     backlog.move(action.move);
   }, [backlog]);
+
+  // A keyed row survives a move, but the browser drops focus when the node is
+  // re-inserted. Put it back on the same control of the same row, so a
+  // keyboard user can keep pressing Alt+↓ without hunting for the row again.
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (pending === null) return;
+    const control = document.querySelector<HTMLElement>(`tr[data-row-id="${pending.rowId}"] [data-focus-key="${pending.key}"]`);
+    const active = document.activeElement;
+    if (control !== null && (active === null || active === document.body)) control.focus();
+    if (!backlog.busy) pendingFocusRef.current = null;
+  }, [backlog.items, backlog.busy]);
+
+  const update = useCallback((item: BacklogItem, patch: BacklogItemPatch, wire: Record<string, unknown>): void => {
+    backlog.patchItem(item.id, patch);
+    void (async () => {
+      try {
+        await api.updateItem(item.id, wire);
+        if (patch.status === "done") toast.success(`#${item.id} marked done`, "Finished work leaves the backlog.");
+        await backlog.reload();
+      } catch (caught: unknown) {
+        if (isTerminalAuthError(caught)) {
+          authFailureRef.current();
+          return;
+        }
+        toast.error(`Could not update #${item.id}`, errorMessage(caught));
+        await backlog.reload();
+      }
+    })();
+  }, [backlog]);
+
+  const remove = useCallback((item: BacklogItem): void => {
+    void (async () => {
+      const confirmed = await confirm({
+        title: `Delete #${item.id}?`,
+        description: `“${item.title}” and its comments and history will be permanently deleted. This cannot be undone.`,
+        confirmLabel: "Delete",
+        destructive: true,
+      });
+      if (!confirmed) return;
+      try {
+        await api.deleteItem(item.id);
+        toast.success(`Deleted #${item.id}`);
+        await backlog.reload();
+      } catch (caught: unknown) {
+        if (isTerminalAuthError(caught)) {
+          authFailureRef.current();
+          return;
+        }
+        toast.error(`Could not delete #${item.id}`, errorMessage(caught));
+      }
+    })();
+  }, [backlog, confirm]);
 
   // A refusal is announced through the same live region as a success, so the
   // user hears the outcome of every move from one place.
   const liveMessage = backlog.moveAttempt !== null
     ? backlog.moveAttempt.message
     : backlog.loading
-      ? "Loading backlog\u2026"
+      ? "Loading backlog…"
       : backlog.error !== ""
         ? backlog.error
-        : backlog.status !== "" ? backlog.status : `${backlog.items.length} backlog items loaded`;
+        : backlog.addNotice !== ""
+          ? backlog.addNotice
+          : backlog.status !== "" ? backlog.status : `${backlog.items.length} backlog items loaded`;
+
+  const empty = !backlog.loading && backlog.groups.length === 0 && backlog.error === "";
 
   return (
-    <div class="backlog-view">
+    <div class="page backlog-view bl">
       <div class="page-header">
-        <div>
+        <div class="page-header-title">
           <h1>Backlog</h1>
-          <p>Shape upcoming work and break it into manageable sub-tasks.</p>
+          {backlog.loading && backlog.items.length === 0 ? null : (
+            <span class="bl-count">{backlog.items.length} open</span>
+          )}
         </div>
-        <div class="keyboard-hint">Tip: drag a row, or use its move buttons, to reorder it</div>
+        <div class="page-header-actions">
+          {parentCount > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="chevronsUpDown"
+              onClick={() => backlog.setAllExpanded(!anyExpanded)}
+            >
+              {anyExpanded ? "Collapse all" : "Expand all"}
+            </Button>
+          ) : null}
+          <Button size="sm" icon="plus" onClick={() => openCreateItem()}>New item</Button>
+        </div>
       </div>
 
-      <div class="backlog-status sr-only" role="status" aria-live="polite" aria-atomic="true">{liveMessage}</div>
-      {backlog.moveAttempt === null ? null : (
-        // `role="alert"` so a refused move is not merely polite: the row stayed
-        // put and the user needs to know why without hunting for it. It is
-        // dismissible because a refusal is a transient explanation, not a state
-        // of the board.
-        <div class="notice-banner backlog-refusal" role="alert">
-          {backlog.moveAttempt.message}
-          <button type="button" onClick={backlog.clearRefusal}>Dismiss</button>
-        </div>
-      )}
-      {backlog.error === "" ? null : (
-        <div class="error-banner">
-          {backlog.error} <button type="button" onClick={backlog.refresh}>Retry</button>
-        </div>
-      )}
+      <div class="page-body bl-body">
+        <div class="backlog-status sr-only" role="status" aria-live="polite" aria-atomic="true">{liveMessage}</div>
+        {backlog.moveAttempt === null ? null : (
+          // `role="alert"` so a refused move is not merely polite: the row stayed
+          // put and the user needs to know why without hunting for it. It is
+          // dismissible because a refusal is a transient explanation, not a state
+          // of the board.
+          <div class="bl-alert bl-alert-warning backlog-refusal" role="alert">
+            <Icon name="alert" size={16} />
+            <span class="bl-alert-text">{backlog.moveAttempt.message}</span>
+            <Button variant="ghost" size="sm" onClick={backlog.clearRefusal}>Dismiss</Button>
+          </div>
+        )}
+        {backlog.error === "" ? null : (
+          <div class="bl-alert bl-alert-danger" role="alert">
+            <Icon name="alert" size={16} />
+            <span class="bl-alert-text">{backlog.error}</span>
+            <Button variant="outline" size="sm" onClick={backlog.refresh}>Retry</Button>
+          </div>
+        )}
 
-      <form
-        class="backlog-add"
-        aria-busy={backlog.adding}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (draft.trim() === "") return;
-          backlog.addItem(draft);
-          setDraft("");
-        }}
-      >
-        <label for="backlog-add-title" class="sr-only">Add backlog item</label>
-        <div>
-          <select
-            id="backlog-add-type"
-            aria-label="Work item type for the new backlog item"
-            value={backlog.quickAddType}
-            disabled={backlog.adding}
-            onChange={(event) => {
-              const next: unknown = event.currentTarget.value;
-              if (typeof next === "string" && (BACKLOG_TOP_LEVEL_TYPES as readonly string[]).includes(next)) {
-                backlog.setQuickAddType(next as WorkItemType);
-              }
+        <div class="bl-panel">
+          <form
+            class="backlog-add bl-quick-add"
+            aria-busy={backlog.adding}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (draft.trim() === "") return;
+              backlog.addItem(draft);
+              setDraft("");
             }}
           >
-            {BACKLOG_TOP_LEVEL_TYPES.map((type) => (
-              <option value={type} key={type}>{WORK_ITEM_TYPE_LABELS[type]}</option>
-            ))}
-          </select>
-          <input
-            id="backlog-add-title"
-            name="title"
-            autoComplete="off"
-            value={draft}
-            maxLength={256}
-            placeholder="Add an upcoming work item…"
-            disabled={backlog.adding}
-            onInput={(event) => setDraft(event.currentTarget.value)}
-          />
-          <button class="primary" type="submit" disabled={backlog.adding || draft.trim() === ""}>
-            {backlog.adding ? "Adding\u2026" : "Add item"}
-          </button>
-        </div>
-        {/* A Task needs a parent, so it is not offered here: the picker only
-            lists the types that are valid at the top level. */}
-        <p class="backlog-add-hint muted">Tasks are created inside an existing item, so they are not offered at the top level.</p>
-        {backlog.addError === "" ? null : <p class="error" role="alert">{backlog.addError}</p>}
-        {backlog.addNotice === "" ? null : <p class="backlog-add-notice muted" role="status">{backlog.addNotice}</p>}
-      </form>
+            {/* A Task needs a parent, so it is not offered here: the picker only
+                lists the types that are valid at the top level. */}
+            <TypePicker
+              value={backlog.quickAddType}
+              allowTask={false}
+              onChange={backlog.setQuickAddType}
+              trigger={(triggerProps) => (
+                <PropertyTrigger
+                  triggerProps={triggerProps}
+                  label={`Type for the new item: ${WORK_ITEM_TYPE_LABELS[backlog.quickAddType]}`}
+                  class="bl-quick-type"
+                >
+                  <TypeIcon type={backlog.quickAddType} />
+                  <span class="bl-quick-type-label">{WORK_ITEM_TYPE_LABELS[backlog.quickAddType]}</span>
+                  <Icon name="chevronDown" size={12} class="bl-quick-chevron" />
+                </PropertyTrigger>
+              )}
+            />
+            <label for="backlog-add-title" class="sr-only">Add backlog item</label>
+            <input
+              id="backlog-add-title"
+              class="bl-quick-input"
+              name="title"
+              autoComplete="off"
+              value={draft}
+              maxLength={256}
+              placeholder="Add to the backlog…"
+              aria-describedby="backlog-add-hint"
+              disabled={backlog.adding}
+              onInput={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && draft !== "") {
+                  event.preventDefault();
+                  setDraft("");
+                }
+              }}
+            />
+            <span id="backlog-add-hint" class="sr-only">Press Enter to add. Tasks are created inside an existing item, so they are not offered at the top level.</span>
+            <Button
+              type="submit"
+              size="sm"
+              variant={draft.trim() === "" ? "ghost" : "default"}
+              class="bl-quick-submit"
+              loading={backlog.adding}
+              disabled={backlog.adding || draft.trim() === ""}
+            >
+              {backlog.adding ? "Adding…" : "Add"}
+            </Button>
+          </form>
+          {backlog.addError === "" ? null : <p class="bl-quick-error" role="alert">{backlog.addError}</p>}
 
-      <div
-        class="backlog-table-scroller"
-        tabIndex={0}
-        role="region"
-        aria-label="Backlog items table"
-        aria-busy={backlog.busy || backlog.loading}
-      >
-        <table class="backlog-table">
-          <caption class="sr-only">Backlog items, with sub-tasks nested under their parent</caption>
-          <thead>
-            <tr>
-              <th scope="col">Item</th>
-              <th scope="col">Type</th>
-              <th scope="col">Status</th>
-              <th scope="col">Priority</th>
-              <th scope="col">Assignee</th>
-              <th scope="col">Labels</th>
-              <th scope="col">Move</th>
-            </tr>
-          </thead>
-          <tbody>
-            {backlog.groups.map((group) => (
-              <BacklogRows
-                key={group.item.id}
-                node={group}
-                level={levels.get(group.item.id) ?? 1}
-                expanded={backlog.expanded}
-                targets={targets}
-                dragging={dragging}
-                busy={backlog.busy}
-                optimisticId={backlog.optimisticId}
-                onToggle={backlog.toggle}
-                onMove={move}
-                onRefuse={backlog.refuse}
-                onDragStateChange={setDragging}
-              />
-            ))}
-            {backlog.loading && backlog.items.length === 0 ? (
-              <tr class="backlog-empty-row"><td colSpan={COLUMN_COUNT}><div class="empty-state"><strong>Loading backlog…</strong><span>Preparing the current view.</span></div></td></tr>
-            ) : null}
-            {!backlog.loading && backlog.groups.length === 0 ? (
-              <tr class="backlog-empty-row"><td colSpan={COLUMN_COUNT}><div class="empty-state"><strong>No backlog items</strong><span>Add an item when you are ready to plan what comes next.</span></div></td></tr>
-            ) : null}
-          </tbody>
-        </table>
+          {empty ? (
+            <EmptyState
+              icon="backlog"
+              title="Your backlog is empty"
+              description="Capture upcoming work above, or create a fully described item. Drag rows to set priority order and nest them to break work down."
+              action={<Button size="sm" icon="plus" onClick={() => openCreateItem()}>New item</Button>}
+            />
+          ) : (
+            <div
+              class="backlog-table-scroller bl-scroller"
+              role="region"
+              aria-label="Backlog items"
+              aria-busy={backlog.busy || backlog.loading}
+            >
+              <table class="backlog-table bl-table">
+                <caption class="sr-only">Backlog items in priority order, with sub-items nested under their parent. Press Alt with an arrow key on a row to move it.</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Item</th>
+                    <th scope="col">Labels</th>
+                    <th scope="col">Due</th>
+                    <th scope="col">Estimate</th>
+                    <th scope="col">Priority</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Assignee</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {backlog.groups.map((group) => (
+                    <BacklogRows
+                      key={group.item.id}
+                      node={group}
+                      level={levels.get(group.item.id) ?? 1}
+                      expanded={backlog.expanded}
+                      targets={targets}
+                      dragging={dragging}
+                      busy={backlog.busy}
+                      optimisticId={backlog.optimisticId}
+                      doneCounts={doneCounts}
+                      onToggle={backlog.toggle}
+                      onMove={move}
+                      onRefuse={backlog.refuse}
+                      onDragStateChange={setDragging}
+                      onUpdate={update}
+                      onDelete={remove}
+                    />
+                  ))}
+                  {backlog.loading && backlog.items.length === 0 ? <SkeletonRows /> : null}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+        {empty || backlog.loading ? null : (
+          <p class="bl-footnote">
+            <Icon name="keyboard" size={13} />
+            Drag a row to reorder or nest it, or focus a row and press <kbd class="ui-kbd">Alt</kbd> with an arrow key.
+          </p>
+        )}
       </div>
+      {confirmDialog}
     </div>
   );
 }

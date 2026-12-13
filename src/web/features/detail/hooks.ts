@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { toast } from "../../ui/toast";
 import { useAttachmentUpload } from "./attachments";
 import * as apiModule from "../../api.js";
 import { isTerminalAuthError, publicErrorMessage } from "../../public-errors.js";
@@ -11,7 +12,7 @@ import {
   mentionedNamesFromResponse,
   participantsFromResponse,
 } from "./data";
-import { checkLabelAdd, deterministicLabelColor, insertMention, mentionTrigger, normalizeLabelSet } from "./helpers";
+import { checkLabelAdd, deterministicLabelColor, insertMention, mentionTrigger, normalizeLabelName, normalizeLabelSet } from "./helpers";
 import { createSettledBurstQueue } from "./queue";
 import type { SettledBurstQueue } from "./queue";
 import {
@@ -36,6 +37,8 @@ import {
   DETAIL_SAVE_ERROR,
   DETAIL_TITLE_LIMIT_NOTICE,
   DETAIL_TITLE_NOTICE,
+  LABEL_NAME_MAX_LENGTH,
+  LABEL_SET_MAX,
   TITLE_MAX_LENGTH,
 } from "./types";
 import type {
@@ -75,6 +78,8 @@ interface DetailApi {
   removeRelationship: (id: number, relationshipId: number) => Promise<unknown>;
   createLabel: (input: { name: string; color: string }) => Promise<unknown>;
   addComment: (id: number, body: string) => Promise<unknown>;
+  updateComment: (id: number, body: string) => Promise<unknown>;
+  deleteComment: (id: number) => Promise<unknown>;
   deleteItem: (id: number) => Promise<unknown>;
   listItemAttachments: (id: number) => Promise<ApiResponse>;
   deleteAttachment: (id: number) => Promise<unknown>;
@@ -96,6 +101,8 @@ function readBodyTab(id: number | null): BodyTab {
     return "preview";
   }
 }
+
+type NoticeTone = "info" | "success" | "error";
 
 /** `labels: []` is not an update, so the label queue signals a failure with this. */
 class LabelWriteFailed extends Error {}
@@ -174,8 +181,16 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     if (message === "") return;
     setAnnouncementState(message);
   }, []);
-  const setNotice = useCallback((value: string): void => {
+  /**
+   * Report an outcome. Routine confirmations ("Saved.") are announced through
+   * the polite live region only; failures also raise an error toast, and a
+   * `success` tone raises a confirmation toast for discrete user actions.
+   */
+  const setNotice = useCallback((value: string, tone: NoticeTone = "info"): void => {
     setNoticeState(value);
+    if (value === "") return;
+    if (tone === "error") toast.error(value);
+    else if (tone === "success") toast.success(value);
     announce(value);
   }, [announce]);
   const setTitleStatus = useCallback((value: string): void => {
@@ -194,7 +209,10 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
    */
   const setLabelNotice = useCallback((value: string): void => {
     setLabelNoticeState(value);
-    if (value !== "") announce(value);
+    if (value !== "") {
+      toast.error(value);
+      announce(value);
+    }
   }, [announce]);
 
   authFailureRef.current = onAuthenticationFailure;
@@ -334,7 +352,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     if (participantResult.status === "rejected" || labelResult.status === "rejected"
       || (participantResult.status === "fulfilled" && participantsFromResponse(participantResult.value) === null)
       || (labelResult.status === "fulfilled" && labelsFromResponse(labelResult.value) === null)) {
-      setNotice(DETAIL_OPTIONS_NOTICE);
+      setNotice(DETAIL_OPTIONS_NOTICE, "error");
     }
     if (detailResult.status === "rejected") {
       const caught = detailResult.reason;
@@ -342,7 +360,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
         setNotFound(true);
         setError("");
       } else if (itemRef.current === null) setError(DETAIL_LOAD_ERROR);
-      else setNotice(supersededByWrite ? DETAIL_NOT_FOUND_NOTICE : DETAIL_LOAD_ERROR);
+      else setNotice(supersededByWrite ? DETAIL_NOT_FOUND_NOTICE : DETAIL_LOAD_ERROR, "error");
       setLoading(false);
       setRefreshing(false);
       return false;
@@ -350,7 +368,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     const detail = detailFromResponse(detailResult.value);
     if (detail === null) {
       if (itemRef.current === null) setError(DETAIL_LOAD_ERROR);
-      else setNotice(DETAIL_LOAD_ERROR);
+      else setNotice(DETAIL_LOAD_ERROR, "error");
       setLoading(false);
       setRefreshing(false);
       return false;
@@ -406,7 +424,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       } catch (caught: unknown) {
         if (!active() || failAuthentication(caught)) return;
         setTitleStatus("Not saved");
-        setNotice(DETAIL_SAVE_ERROR);
+        setNotice(DETAIL_SAVE_ERROR, "error");
         throw caught;
       }
     });
@@ -426,7 +444,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       } catch (caught: unknown) {
         if (!active() || failAuthentication(caught)) return;
         setBodyStatus("Not saved");
-        setNotice(DETAIL_SAVE_ERROR);
+        setNotice(DETAIL_SAVE_ERROR, "error");
         throw caught;
       }
     });
@@ -576,7 +594,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
           // is still pending and must stay on screen.
           fieldIntentRef.current.delete(field);
         }
-        setNotice(DETAIL_SAVE_ERROR);
+        setNotice(DETAIL_SAVE_ERROR, "error");
         // Roll the field back to authoritative state. The refresh receives no
         // mutation mark: it may have been in flight before this write was even
         // attempted, in which case its payload is not guaranteed to describe
@@ -613,7 +631,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     if (fields.length === 0) return;
     if (patch.assigneeId !== undefined && patch.assigneeId !== null
       && !participantsRef.current.some((participant) => participant.id === patch.assigneeId)) {
-      setNotice("Choose a valid assignee.");
+      setNotice("Choose a valid assignee.", "error");
       return;
     }
     // Optimistic intent: apply locally at once, per field, so a rapid change to
@@ -632,7 +650,11 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
           ? { type: intent as DetailItem["type"] }
           : field === "priority"
             ? { priority: intent as DetailItem["priority"] }
-            : { assigneeId: intent as number | null };
+            : field === "dueDate"
+              ? { dueDate: intent as string | null }
+              : field === "estimate"
+                ? { estimate: intent as number | null }
+                : { assigneeId: intent as number | null };
       void queue.schedule(single)
         .catch(() => undefined)
         .finally(() => { if (mountedRef.current && !terminalRef.current) publishFieldsBusy(); });
@@ -647,6 +669,14 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     labelQueueRef.current = createSettledBurstQueue(async (names) => {
       if (id === null || !active()) return;
       try {
+        // A label created elsewhere (the shared label picker creates its own)
+        // is not in this view's vocabulary yet; re-read it once rather than
+        // provoking a 409 by creating it a second time.
+        if (names.some((name) => !labelsRef.current.some((label) => label.name === name))) {
+          const listed = labelsFromResponse(await api.listLabels());
+          if (!active()) return;
+          if (listed !== null) publishLabels(listed);
+        }
         // Create only labels the server does not already have. Each create
         // response carries the real id; a 409 means someone else created it
         // concurrently, so the authoritative list is re-read instead of
@@ -742,7 +772,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
   const addLabel = useCallback((raw: string): void => {
     const check = checkLabelAdd(raw, selectedLabelsRef.current);
     if (!check.ok) {
-      setNotice(check.reason);
+      setNotice(check.reason, "error");
       return;
     }
     setLabelDraft("");
@@ -753,6 +783,20 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     setLabelNotice("");
     applyLabelNames(selectedLabelsRef.current.filter((candidate) => candidate !== name));
   }, [applyLabelNames, setLabelNotice]);
+
+  /** Replace the whole label set, as the multi-select label picker does. */
+  const setLabelNames = useCallback((names: readonly string[]): void => {
+    if (names.some((name) => normalizeLabelName(name) === null)) {
+      setNotice(`Label names must be 1-${LABEL_NAME_MAX_LENGTH} characters.`, "error");
+      return;
+    }
+    if (normalizeLabelSet(names).length < new Set(names).size || names.length > LABEL_SET_MAX) {
+      setNotice(DETAIL_LABEL_LIMIT_NOTICE, "error");
+      return;
+    }
+    setLabelNotice("");
+    applyLabelNames(names);
+  }, [applyLabelNames, setLabelNotice, setNotice]);
 
   // --- comments and mentions -------------------------------------------------
 
@@ -838,15 +882,61 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       // The draft is cleared only here, after the server accepted the write.
       setCommentDraftState("");
       setMention(null);
-      setNotice(mentioned === null || mentioned.length === 0 ? "Comment added." : `Comment added; notified ${mentioned.map((name) => `@${name}`).join(", ")}.`);
+      setNotice(mentioned === null || mentioned.length === 0 ? "Comment added." : `Comment added; notified ${mentioned.map((name) => `@${name}`).join(", ")}.`, "success");
       void confirmComment(mark, accepted);
     }).catch((caught: unknown) => {
       if (!active() || failAuthentication(caught)) return;
-      setNotice(DETAIL_COMMENT_NOTICE);
+      setNotice(DETAIL_COMMENT_NOTICE, "error");
     }).finally(() => {
       if (active()) setCommentBusy(false);
     });
   }, [active, commentBusy, commentDraft, confirmComment, failAuthentication, id, markApplied, setNotice]);
+
+  /**
+   * Edit one of the signed-in participant's own comments. The server refuses
+   * anyone else's with a 403, so the view only offers this on own comments.
+   * The accepted body is shown at once and a refresh then confirms it.
+   */
+  const editComment = useCallback(async (commentId: number, body: string): Promise<boolean> => {
+    const value = body.trim();
+    if (id === null || !active() || value === "") return false;
+    try {
+      const response = await api.updateComment(commentId, value);
+      if (!active()) return false;
+      const accepted = commentFromResponse(response);
+      setComments((current) => current.map((comment) => comment.id !== commentId ? comment
+        : accepted ?? { ...comment, body: value, editedAt: new Date().toISOString() }));
+      const mark = markApplied("comment");
+      setNotice("Comment updated.", "success");
+      void refresh(true, mark);
+      return true;
+    } catch (caught: unknown) {
+      if (!active() || failAuthentication(caught)) return false;
+      setNotice(caught instanceof apiModule.ApiError && caught.status === 403
+        ? "You can only edit your own comments."
+        : "Your comment could not be updated. Please try again.", "error");
+      return false;
+    }
+  }, [active, failAuthentication, id, markApplied, refresh, setNotice]);
+
+  const deleteComment = useCallback(async (commentId: number): Promise<boolean> => {
+    if (id === null || !active()) return false;
+    try {
+      await api.deleteComment(commentId);
+      if (!active()) return false;
+      setComments((current) => current.filter((comment) => comment.id !== commentId));
+      const mark = markApplied("comment");
+      setNotice("Comment deleted.", "success");
+      void refresh(true, mark);
+      return true;
+    } catch (caught: unknown) {
+      if (!active() || failAuthentication(caught)) return false;
+      setNotice(caught instanceof apiModule.ApiError && caught.status === 403
+        ? "You can only delete your own comments."
+        : "The comment could not be deleted. Please try again.", "error");
+      return false;
+    }
+  }, [active, failAuthentication, id, markApplied, refresh, setNotice]);
 
   // --- relationships ---------------------------------------------------------
 
@@ -857,14 +947,14 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       await api.updateItem(id, { parentId });
       if (!active()) return false;
       markApplied("item");
-      setNotice(parentId === null ? "Parent removed." : `Parent set to item #${parentId}.`);
+      setNotice(parentId === null ? "Parent removed." : `Parent set to item #${parentId}.`, "success");
       await refresh(true);
       return true;
     } catch (caught: unknown) {
       if (!active() || failAuthentication(caught)) return false;
       setNotice(caught instanceof apiModule.ApiError && caught.status === 400
         ? caught.message
-        : DETAIL_SAVE_ERROR);
+        : DETAIL_SAVE_ERROR, "error");
       return false;
     } finally {
       if (active()) setRelationshipsBusy(false);
@@ -879,12 +969,12 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       await api.createItem({ title: value, parentId: id, type: "task" });
       if (!active()) return true;
       markApplied("item");
-      setNotice("Sub-task added.");
+      setNotice("Sub-task added.", "success");
       await refresh(true);
       return true;
     } catch (caught: unknown) {
       if (!active() || failAuthentication(caught)) return false;
-      setNotice(DETAIL_SAVE_ERROR);
+      setNotice(DETAIL_SAVE_ERROR, "error");
       return false;
     } finally {
       if (active()) setRelationshipsBusy(false);
@@ -898,12 +988,12 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       await api.addRelationship(id, { name, itemId });
       if (!active()) return false;
       markApplied("item");
-      setNotice("Relationship added.");
+      setNotice("Link added.", "success");
       await refresh(true);
       return true;
     } catch (caught: unknown) {
       if (!active() || failAuthentication(caught)) return false;
-      setNotice(caught instanceof apiModule.ApiError ? caught.message : DETAIL_SAVE_ERROR);
+      setNotice(caught instanceof apiModule.ApiError ? caught.message : DETAIL_SAVE_ERROR, "error");
       return false;
     } finally { if (active()) setRelationshipsBusy(false); }
   }, [active, failAuthentication, id, markApplied, refresh, relationshipsBusy, setNotice]);
@@ -914,11 +1004,11 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     void api.removeRelationship(id, relationshipId).then(() => {
       if (!active()) return;
       markApplied("item");
-      setNotice("Relationship removed.");
+      setNotice("Link removed.", "success");
       void refresh(true);
     }).catch((caught: unknown) => {
       if (!active() || failAuthentication(caught)) return;
-      setNotice(DETAIL_SAVE_ERROR);
+      setNotice(DETAIL_SAVE_ERROR, "error");
     }).finally(() => { if (active()) setRelationshipsBusy(false); });
   }, [active, failAuthentication, id, markApplied, refresh, relationshipsBusy, setNotice]);
 
@@ -944,12 +1034,12 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     const rejection = titleRejection();
     if (rejection !== null) {
       setTitleStatus(rejection === "empty" ? DETAIL_TITLE_NOTICE : DETAIL_TITLE_LIMIT_NOTICE);
-      setNotice(rejection === "empty" ? DETAIL_TITLE_NOTICE : DETAIL_TITLE_LIMIT_NOTICE);
+      setNotice(rejection === "empty" ? DETAIL_TITLE_NOTICE : DETAIL_TITLE_LIMIT_NOTICE, "error");
       return false;
     }
     if (bodyDraftRef.current.length > BODY_MAX_LENGTH) {
       setBodyStatus(DETAIL_BODY_NOTICE);
-      setNotice(DETAIL_BODY_NOTICE);
+      setNotice(DETAIL_BODY_NOTICE, "error");
       return false;
     }
     const [titleFlushed, bodyFlushed] = await Promise.all([
@@ -961,13 +1051,15 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       // A rejected flush means the server never accepted the pending edit. The
       // delete must not proceed: opening the confirmation, let alone issuing
       // DELETE, would destroy an item whose latest edit was never stored.
-      setNotice(DELETE_FLUSH_ERROR);
+      setNotice(DELETE_FLUSH_ERROR, "error");
       return false;
     }
     return true;
   }, [active, queueBody, queueTitle, setBodyStatus, setNotice, setTitleStatus, titleRejection]);
 
-  const deleteItem = useCallback(async (): Promise<void> => {
+  const deleteItem = useCallback(async (
+    confirm: (id: number) => Promise<boolean> = (itemId) => Promise.resolve(window.confirm(`Delete item #${itemId}? This cannot be undone.`)),
+  ): Promise<void> => {
     // The guard is set before the first await, so a second click while the
     // flush is running cannot queue a second confirmation.
     if (id === null || !active() || deleting || deleteConfirmedRef.current) return;
@@ -976,15 +1068,16 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
       const flushed = await flushBeforeDelete();
       if (!active()) return;
       if (!flushed) return;
-      if (!window.confirm(`Delete item #${id}? This cannot be undone.`)) return;
+      if (!(await confirm(id)) || !active()) return;
       setDeleting(true);
       try {
         await api.deleteItem(id);
         if (!active()) return;
-        location.hash = "#/board";
+        toast.success(`Deleted item #${id}`);
+        location.hash = "#/backlog";
       } catch (caught: unknown) {
         if (!active() || failAuthentication(caught)) return;
-        setNotice(DETAIL_DELETE_ERROR);
+        setNotice(DETAIL_DELETE_ERROR, "error");
       } finally {
         if (mountedRef.current && !terminalRef.current) setDeleting(false);
       }
@@ -1012,24 +1105,24 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
         window.open(url, "_blank", "noopener,noreferrer");
         setTimeout(() => api.releaseAttachmentObjectUrl(url), 60_000);
       } catch {
-        setNotice("That attachment could not be opened.");
+        setNotice("That attachment could not be opened.", "error");
       }
     })();
-  }, []);
+  }, [setNotice]);
 
   const removeAttachment = useCallback((attachmentId: number): void => {
     void (async () => {
       try {
         await api.deleteAttachment(attachmentId);
         if (!active()) return;
-        announce("Attachment deleted.");
+        setNotice("Attachment deleted.", "success");
         void refresh(true);
       } catch (error: unknown) {
         if (failAuthentication(error)) return;
-        setNotice(publicErrorMessage(error));
+        setNotice(publicErrorMessage(error), "error");
       }
     })();
-  }, [active, announce, failAuthentication, refresh]);
+  }, [active, failAuthentication, refresh, setNotice]);
 
   // --- lifecycle -------------------------------------------------------------
 
@@ -1070,6 +1163,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     labelDraft, labelNotice, selectedLabelNames, labelsBusy, fieldsBusy, relationshipsBusy, deleting, expandedHistory,
     attachments, uploads: attachmentsUpload, openAttachment, removeAttachment,
     retry: () => void refresh(false),
+    reload: () => void refresh(true),
     setTitleDraft,
     flushTitle,
     setTitleFocused: (focused) => { titleFocusedRef.current = focused; },
@@ -1085,6 +1179,7 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     setLabelDraft,
     addLabel,
     removeLabel,
+    setLabelNames,
     setCommentDraft,
     moveMention: (delta) => setMention((current) => current === null ? null : {
       ...current,
@@ -1093,6 +1188,8 @@ export function useDetail({ params, refreshGeneration, onAuthenticationFailure }
     closeMention: () => setMention(null),
     chooseMention,
     submitComment,
+    editComment,
+    deleteComment,
     toggleHistory: (entryId) => setExpandedHistory((current) => {
       const next = new Set(current);
       if (next.has(entryId)) next.delete(entryId); else next.add(entryId);

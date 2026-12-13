@@ -41,7 +41,9 @@ and history work identically for both kinds.
 
 Each item has a title, a markdown body, a **type** (`feature`, `user_story`,
 `bug`, or `task`), a **status**, a **priority** (0–3, default 2; lower = more
-urgent), an optional assignee, and optional labels. An item can have a
+urgent), an optional assignee, optional labels, an optional **due date**
+(a calendar day, `YYYY-MM-DD`) and an optional **estimate** (relative size in
+points, 0–999). An item can have a
 **parent** (a task must always have one; any type may parent any other) and
 non-hierarchical **relationships** to other items (`related`, `predecessor`,
 `successor`, `duplicate`, `duplicate_of`). Unfinished siblings sit in an
@@ -112,22 +114,36 @@ workboard serve --port 8765
 
 ## 4. The human loop (Web UI)
 
-Serve the app (§9), then open the URL in a browser.
+Serve the app (§9), then open the URL in a browser. The UI is a sidebar app
+built on a shadcn/ui-style design system (light and dark themes).
 
-- **Board view** — one column per status (`todo / doing / blocked / done`).
-  - **Drag & drop** items between columns to change status.
-  - **Keyboard moves** work too: focus an item and move it without a mouse
-    (arrow-style moves through statuses/columns).
-  - Click an item to open its detail view.
-- **List view** — filter by status, assignee, and label; free-text search;
-  cursor-paginated (a "load more"/cursor link appears when more pages
-  exist); select multiple items for **bulk assign**.
-- **Item detail** — **Details** shows the markdown description, comments with
-  @mention autocomplete, and a compact links list. **Add link** opens a dialog
-  for relationships, a parent, or a new child. **Attachments** lists images/videos
-  with lazy previews for images up to 4 MiB; larger images and videos open on demand.
-  **History** shows changes, collapsed until expanded. Type, status,
-  priority, and assignee stay below the title; labels expand on demand.
+- **Global** — **New item** (`C`) opens a full create dialog: title,
+  description, type, status, priority, assignee, labels, due date, and
+  estimate, with "Create more" for rapid entry. **Search** (`Ctrl/⌘ K` or `/`)
+  opens the command palette: find items by text or `#id`, jump to any view,
+  manage labels, toggle the theme. `G` then `B`/`K`/`L`/`M`/`I` jumps to
+  Backlog, Board, All work, My work, or Insights; `?` lists every shortcut.
+- **Backlog** — the ordered, nested backlog. Drag rows (or use a row's menu)
+  to reorder, indent, and outdent; change status, priority, and assignee in
+  place; add sub-items from the row menu.
+- **Board** — one column per status. **Drag & drop** cards between columns, or
+  move a focused card with the keyboard. Quick filters narrow the board by
+  text, assignee, type, and label.
+- **All work** — a filterable table (status, type, assignee, label, overdue,
+  free text; filters live in the URL so a view can be bookmarked). Edit
+  properties inline, select rows for **bulk edits** (status, priority,
+  assignee, type, due date, estimate, add/remove labels — applied atomically),
+  and **Export CSV** of the current filter.
+- **My work** — items assigned to you or mentioning you, grouped by status.
+- **Insights** — open/blocked/overdue counts, points open vs done, weekly
+  created-vs-closed throughput, status/type/priority/label breakdowns,
+  per-assignee workload, overdue and due-soon lists, and recent activity.
+- **Item detail** — title and markdown description, sub-items with progress,
+  links (relationships), attachments, and an activity feed of comments and
+  history. A properties panel edits status, priority, type, assignee, labels,
+  due date, and estimate. You can edit or delete your own comments.
+- **Labels** — the sidebar's Labels dialog creates, renames, recolours, and
+  deletes labels (a delete is recorded in each affected item's history).
 - **Live updates** — the open page subscribes to `/api/events` (SSE) and
   updates itself when anyone (human or agent, over any transport) changes
   something. No refresh needed; keep it open on a secondary screen.
@@ -175,7 +191,9 @@ workboard add "Fix login race" \
   --body "Steps to reproduce..." \
   --priority 1 \
   --labels bug,auth \
-  --assignee claude
+  --assignee claude \
+  --due 2026-12-20 \
+  --estimate 3
 ```
 
 - `--assignee` takes a participant name, a numeric participant id, or
@@ -190,7 +208,8 @@ workboard list --status doing --assignee claude --label bug --q "login"
 ```
 
 - Filters: `--status todo|doing|blocked|done`, `--assignee <name|id|unassigned>`,
-  `--label <name>`, `--q <text>`, `--limit <1-100>`.
+  `--label <name>`, `--q <text>`, `--due-before <YYYY-MM-DD>` (unfinished
+  items due before that day — pass today for "overdue"), `--limit <1-100>`.
 - Paginate: the footer prints `— next page: --cursor <cursor>`; pass that
   value back via `--cursor`.
 
@@ -209,6 +228,8 @@ workboard update 12 --type task --parent 7
 workboard update 12 --detach             # clear the parent (tasks need one)
 workboard update 12 --unassign          # clear the assignee
 workboard update 12 --labels bug,p1     # replaces the label set
+workboard update 12 --due 2026-12-20 --estimate 5
+workboard update 12 --due none --estimate none   # clear both
 ```
 
 **comment** — add a comment; `@name` mentions notify participants.
@@ -319,10 +340,10 @@ without session state.
 | Tool | What it does |
 |---|---|
 | `my_work` | The agent's queue: items assigned to or mentioning it, open items first, then most recently updated. Supports `limit` (1–100) and `cursor`. |
-| `list_work` | Filter the board: `type` (`feature|user_story|bug|task`), `status`, `assignee` (name, numeric id, or `"unassigned"`), `label`, `q`, `limit`, `cursor`. Unknown assignee names return an empty result, not an error. |
+| `list_work` | Filter the board: `type` (`feature|user_story|bug|task`), `status`, `assignee` (name, numeric id, or `"unassigned"`), `label`, `q`, `dueBefore` (YYYY-MM-DD; unfinished items due before it), `limit`, `cursor`. Unknown assignee names return an empty result, not an error. |
 | `get_work` | One item by numeric `id`, including parent, children, relationships, comments, and history. |
-| `create_work` | `title` (required, ≤120 chars), optional `type`, `body` (≤10 000), `priority` 0–3, `assigneeId` (participant id or null), `parentId`, `labels` (array of names — must exist). A `task` requires `parentId`. |
-| `update_work` | Partial patch by `id`, including `type` and `parentId`; only provided fields change; `assigneeId: null` unassigns; `parentId: null` moves to root (rejected for tasks); `labels` replaces the whole set. |
+| `create_work` | `title` (required, ≤120 chars), optional `type`, `body` (≤10 000), `priority` 0–3, `assigneeId` (participant id or null), `parentId`, `labels` (array of names — must exist), `dueDate` (YYYY-MM-DD), `estimate` (0–999 points). A `task` requires `parentId`. |
+| `update_work` | Partial patch by `id`, including `type` and `parentId`; only provided fields change; `assigneeId: null` unassigns; `parentId: null` moves to root (rejected for tasks); `labels` replaces the whole set; `dueDate`/`estimate` set or (with `null`) clear. |
 | `comment` | Add `body` to item `id`; `@name` mentions surface the item in the mentioned participant's `my_work`. |
 | `add_work_relationship` | Add a non-hierarchical relationship relative to `id`: `related`, `predecessor`, `successor`, `duplicate`, or `duplicate_of`. |
 | `remove_work_relationship` | Remove one relationship by its id from the selected item. |
@@ -355,18 +376,23 @@ the credential binds the actor).
 | Method & path | Purpose |
 |---|---|
 | `GET /api/health` | Liveness |
-| `GET /api/items` | List (same filters as CLI: `type`, `status`, `assignee`, `label`, `q`, `limit`, `cursor`) |
+| `GET /api/items` | List (same filters as CLI: `type`, `status`, `assignee`, `label`, `q`, `dueBefore`, `limit`, `cursor`) |
 | `GET /api/backlog` | All unfinished items in backlog order — uncapped, unpaginated |
 | `POST /api/items` | Create |
 | `GET /api/items/:id` | Detail with parent, children, relationships, comments + history |
-| `PATCH /api/items/:id` | Partial update |
+| `PATCH /api/items/:id` | Partial update (incl. `dueDate`, `estimate`; `null` clears) |
+| `POST /api/items/bulk` | One atomic patch over up to 200 items: `{"ids": [..], "patch": {status, priority, assigneeId, type, dueDate, estimate, addLabels, removeLabels}}` |
 | `DELETE /api/items/:id` | Remove |
 | `POST /api/items/:id/relationships` | Add a relationship (`related`, `predecessor`, `successor`, `duplicate`, `duplicate_of`) |
 | `DELETE /api/items/:id/relationships/:relationshipId` | Remove a relationship |
 | `POST /api/items/:id/reorder` | Move within sibling backlog order |
 | `POST /api/items/:id/comments` | Comment |
+| `PATCH /api/comments/:id`, `DELETE /api/comments/:id` | Edit/delete a comment (author only) |
+| `GET /api/me` | The participant your token belongs to |
 | `GET /api/me/work` | Your own queue (like `my_work`) |
+| `GET /api/insights?today=YYYY-MM-DD` | Board aggregates: counts by status/type/priority/assignee/label, overdue and due-soon items, 8-week throughput, recent activity |
 | `GET /api/labels`, `POST /api/labels` | List/create labels |
+| `PATCH /api/labels/:id`, `DELETE /api/labels/:id` | Rename/recolour or delete a label |
 | `GET /api/participants`, `POST /api/participants` | List/create participants |
 | `PATCH /api/participants/:id` | Rename a participant (`{"name": "new"}`) |
 | `GET /api/events` | SSE stream of changes (drives the live Web UI) |

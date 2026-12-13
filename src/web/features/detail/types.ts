@@ -93,6 +93,10 @@ export interface DetailItem {
   readonly closedAt: string | null;
   readonly parentId: number | null;
   readonly labels: readonly DetailLabel[];
+  /** Calendar day (YYYY-MM-DD) the item is due, or null. */
+  readonly dueDate: string | null;
+  /** Story points, or null when unestimated. */
+  readonly estimate: number | null;
 }
 
 export interface DetailComment {
@@ -100,6 +104,8 @@ export interface DetailComment {
   readonly author: DetailParticipant;
   readonly body: string;
   readonly createdAt: string;
+  /** When the author last edited the comment, or null if never. */
+  readonly editedAt: string | null;
 }
 
 export interface DetailHistoryEntry {
@@ -261,6 +267,8 @@ export interface DetailState {
   readonly openAttachment: (id: number) => void;
   readonly removeAttachment: (id: number) => void;
   readonly retry: () => void;
+  /** Re-read the item in the background, keeping the page on screen. */
+  readonly reload: () => void;
   readonly setTitleDraft: (value: string) => void;
   readonly flushTitle: () => Promise<void>;
   readonly setTitleFocused: (focused: boolean) => void;
@@ -268,7 +276,14 @@ export interface DetailState {
   readonly flushBody: () => Promise<void>;
   readonly setBodyFocused: (focused: boolean) => void;
   readonly setBodyTab: (tab: BodyTab) => void;
-  readonly patchField: (patch: { status?: WorkStatus; type?: WorkItemType; priority?: Priority; assigneeId?: number | null }) => void;
+  readonly patchField: (patch: {
+    status?: WorkStatus;
+    type?: WorkItemType;
+    priority?: Priority;
+    assigneeId?: number | null;
+    dueDate?: string | null;
+    estimate?: number | null;
+  }) => void;
   readonly setParent: (parentId: number | null) => Promise<boolean>;
   readonly createSubtask: (title: string) => Promise<boolean>;
   readonly addRelationship: (name: Exclude<ItemRelationshipName, "parent" | "child">, itemId: number) => Promise<boolean>;
@@ -276,13 +291,23 @@ export interface DetailState {
   readonly setLabelDraft: (value: string) => void;
   readonly addLabel: (name: string) => void;
   readonly removeLabel: (name: string) => void;
+  /** Replace the whole label set (the multi-select picker's change). */
+  readonly setLabelNames: (names: readonly string[]) => void;
   readonly setCommentDraft: (value: string, caret: number) => void;
   readonly moveMention: (delta: number) => void;
   readonly closeMention: () => void;
   readonly chooseMention: (participant: DetailParticipant) => { value: string; caret: number } | null;
   readonly submitComment: () => void;
+  /** Edit one of the signed-in participant's own comments. */
+  readonly editComment: (commentId: number, body: string) => Promise<boolean>;
+  /** Delete one of the signed-in participant's own comments. */
+  readonly deleteComment: (commentId: number) => Promise<boolean>;
   readonly toggleHistory: (id: number) => void;
-  readonly deleteItem: () => Promise<void>;
+  /**
+   * Flush pending edits, ask `confirm`, then delete. The default confirmation
+   * is the browser's own; the view passes its AlertDialog.
+   */
+  readonly deleteItem: (confirm?: (id: number) => Promise<boolean>) => Promise<void>;
 }
 
 export interface DetailViewProps extends ViewComponentProps {}

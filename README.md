@@ -27,7 +27,8 @@ todo → doing → done
 
 Each item has a title, markdown body, a type (`feature | user_story | bug |
 task`), status, priority, optional assignee, optional parent (a task must
-always have one), and optional labels. Unfinished siblings are ordered in a
+always have one), optional labels, an optional due date, and an optional
+estimate in points. Unfinished siblings are ordered in a
 backlog, and items can carry non-hierarchical relationships (related,
 predecessor, successor, duplicate). Comments are threaded under the item.
 
@@ -46,8 +47,10 @@ Same loop either direction — an agent can file an item and @mention a human.
 
 ## Interfaces
 
-- **Web** — board and list views, item detail, assign dropdown, comment box with
-  @mention autocomplete. This is how humans use it.
+- **Web** — a sidebar app on a shadcn/ui-style design system: backlog, board,
+  filterable list with bulk edits and CSV export, My work, an Insights
+  dashboard, item detail with a properties panel and activity feed, a ⌘K
+  command palette, and keyboard shortcuts. This is how humans use it.
 - **MCP** — `list_work`, `my_work`, `get_work`, `create_work`, `update_work`,
   `comment`, `add_work_relationship`, `remove_work_relationship`,
   `reorder_work`. This is how agents use it.
@@ -71,6 +74,6 @@ operations: **[docs/manual.md](docs/manual.md)**.
 
 ## Not doing
 
-No sprints, epics, story points, workflows, custom fields, or permissions
-matrix. No git integration — the agent's harness already owns the repo. If this
+No sprints, workflows, custom fields, or permissions matrix. (Due dates and
+point estimates exist; the hierarchy's `feature` type covers what epics would.) No git integration — the agent's harness already owns the repo. If this
 turns out to need those, they get added after it is being used, not before.

@@ -28,7 +28,7 @@ function ThemeControl({ theme, onToggle }: ThemeControlProps) {
   const label = `Switch to ${nextTheme} theme`;
   return (
     <Button variant="ghost" size="icon-sm" class="theme-toggle" aria-label={label} aria-pressed={theme === "dark"} title={label} onClick={onToggle}>
-      <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />
+      <Icon name={theme === "dark" ? "sun" : "moon"} size={16} class="theme-icon" />
     </Button>
   );
 }
@@ -299,7 +299,13 @@ export function AppShell() {
       .map(([name, entry]) => ({ ...entry, name })),
     [],
   );
-  const nav = navigationState(navEntries, hash);
+  // An item page belongs to whichever section the user opened it from, so the
+  // sidebar keeps that section highlighted instead of always pointing at Board.
+  const sectionRef = useRef("backlog");
+  const sectionMatch = /^#\/([a-z]+)/.exec(hash);
+  const section = sectionMatch?.[1];
+  if (section && section !== "item" && navEntries.some((entry) => entry.name === section)) sectionRef.current = section;
+  const nav = navigationState(navEntries, hash, sectionRef.current);
   const live = liveIndicatorState(connected);
 
   if (!signedIn) {

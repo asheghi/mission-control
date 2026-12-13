@@ -23,7 +23,9 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const BINARY = join(import.meta.dir, "..", "..", "dist", "workboard");
+// WORKBOARD_E2E_BINARY points the suite at a binary built elsewhere, so a
+// checkout whose dist/ is a deployed binary can be tested without replacing it.
+const BINARY = process.env.WORKBOARD_E2E_BINARY ?? join(import.meta.dir, "..", "..", "dist", "workboard");
 
 // Markers of the Phase A placeholder shell that Phase B replaced. None may
 // survive in the compiled bundle or the served document.
@@ -43,10 +45,12 @@ const TYPED_BOARD_MARKERS = [
   "board-column",
   "board-column-title",
   "board-cards",
-  "board-card-top",
-  "board-card-bottom",
-  "board-card-people",
-  "quick-add",
+  "board-card-title",
+  "bd-card-top",
+  "bd-card-labels",
+  "bd-card-foot",
+  "bd-add-row",
+  "bd-quick-add",
 ] as const;
 
 // Source-level signatures of the legacy `src/web/board.js` module. A minifier
@@ -55,7 +59,7 @@ const TYPED_BOARD_MARKERS = [
 const LEGACY_BOARD_SIGNATURES = [
   'addEventListener("dragover"',
   'addEventListener("drop"',
-  'classList.add("drop-target")',
+  "classList.add(\"drop-target\")",
   'role: "link"',
   "cardNode",
   "quickAddForm",
@@ -76,28 +80,33 @@ const TYPED_LIST_MARKERS = [
   "list-toolbar",
   "list-table-scroller",
   "list-table",
-  "list-labels",
+  "wl-labels",
   "list-item-title",
   "list-empty-row",
   "list-footer",
-  "selection-bar",
-  "checkbox-hit-area",
+  // The bulk-selection bar and the row checkbox of the redesigned table.
+  "wl-bulkbar",
+  "ui-checkbox",
 ] as const;
 
 // The visible strings a user reads, so they are contract rather than detail.
 const TYPED_LIST_LABEL_MARKERS = [
   "Filter work items",
-  "All statuses",
-  "Any assignee",
-  "Any label",
   "Search titles",
-  "Clear filters",
+  "Filter by title…",
+  "Filter by ",
+  ". Change filter",
+  "Unfinished work due before today",
+  "Reset filters",
   "Load more",
   "Bulk actions",
+  " for selected items",
+  "Clear selection (Esc)",
   "Select all loaded work items",
-  "Select work item #",
+  "Select #",
   "Work items table",
-  "No work items match these filters.",
+  "No work items match these filters",
+  "No work items yet",
   "1 item loaded",
   " items loaded",
 ] as const;
@@ -114,10 +123,20 @@ const LEGACY_LIST_SIGNATURES = [
   "renderRows",
   "resetFilters",
   "fetchPage",
+  // Its per-row rendering built a synthetic `role="link"` row that navigated on
+  // click/keydown instead of a real anchor.
   'role: "link"',
   "Open work item #",
-  "Assign to…",
-  "Select #",
+  // Its visible strings, distinct from the typed list's. (The legacy module
+  // also said "Assign to…" and "Select #", but the redesigned list legitimately
+  // uses both — the bulk AssigneePicker placeholder and the row checkbox label —
+  // so they are no longer a signal of the legacy module and are not listed.)
+  "Assign selected to",
+  "updates failed",
+  "item(s)",
+  "Could not load items: ",
+  "Could not load filters: ",
+  "Search, filter, and manage every item in one place.",
 ] as const;
 
 // --- Phase E: the typed detail ------------------------------------------------
@@ -132,35 +151,44 @@ const LEGACY_LIST_SIGNATURES = [
 // label editor, description tabs and panels, composer with its mention listbox,
 // comment list, and history card with its diff rows.
 const TYPED_DETAIL_MARKERS = [
-  "detail-title-input",
-  "detail-controls",
-  "detail-labels",
+  "dv-title-field",
+  "detail-title",
+  "dv-props-body",
+  "property-trigger",
+  "dv-labels",
+  "dv-label-add",
   "detail-body",
+  "dv-segmented",
   "detail-comments",
   "detail-history",
   "comment-head",
   "mention-list",
   "mention-option",
   "diff-stat",
-  "label-suggestion",
+  "dv-crumbs",
 ] as const;
 
 // The accessible names the typed detail view carries. These are the
 // user-visible strings, so they are contract rather than implementation.
 const TYPED_DETAIL_LABEL_MARKERS = [
   "Work item #",
-  "Back to board",
+  "Breadcrumb",
+  "Back to backlog",
+  "Item actions",
+  "Copy link to this item",
   "Description view",
+  "Edit description",
   "Preview",
   "Edit",
   "Mention suggestions",
   "Add a comment",
-  "No comments yet.",
+  "No activity yet. Start the conversation above.",
   "No history yet.",
-  "No labels",
-  "Add label…",
+  "Edit labels",
+  "Add label",
   "Delete item",
-  "description changed",
+  "updated the description",
+  "Description change by ",
 ] as const;
 
 // Source-level signatures of the legacy `src/web/detail.js` module. A minifier
@@ -181,6 +209,7 @@ const LEGACY_DETAIL_SIGNATURES = [
   "renderComments",
   "renderHistory",
   "renderHistoryEntry",
+  // Its serial-queue helper and inline markdown scanner, which only it imported.
   "resolveAssignableParticipant",
   "tabIndexForKey",
 ] as const;
@@ -230,9 +259,13 @@ const DELETED_LEGACY_BUNDLE_MARKERS = [
   // error boundary renders the shell's banner instead, so this exact call shape
   // is the deleted bridge's signature.
   'createElement("div")',
-  // The registry's imperative registration shape
-  "mount:",
 ] as const;
+
+// The registry's imperative `mount:` key, matched only where a key starts:
+// Preact's own hooks destructure an `unmount:` lifecycle key, which is not it.
+function legacyMountKeys(js: string): string[] {
+  return [...js.matchAll(/(?<![\w$])mount:/g)].map((match) => match[0]);
+}
 
 // The one JavaScript and one CSS bundle path, plus the document. Anything the
 // page loads is one of these; anything else is a 404.
@@ -500,7 +533,7 @@ describe("compiled binary (bun run build first; skipped otherwise)", () => {
       // Phase E migrated the last legacy view, so no registration carries a
       // `mount` any more. That absence is what proves the checks below are
       // testing for the legacy modules' signatures rather than for `mount`.
-      expect(bundleSource).not.toContain("mount:");
+      expect(legacyMountKeys(bundleSource)).toEqual([]);
 
       // The legacy list module is not bundled: its imperative row and filter
       // helpers, its synthetic role-link rows, and its own visible strings are
@@ -558,9 +591,10 @@ describe("compiled binary (bun run build first; skipped otherwise)", () => {
       expect(bundleSource).toContain("aria-activedescendant");
       expect(bundleSource).toContain("listbox");
       // The view is built from native controls and mirrors the server's bounds,
-      // and the label input is offered the catalogue through a native datalist.
+      // and labels are picked from a searchable combobox over the catalogue.
       expect(bundleSource).toContain('"textarea"');
-      expect(bundleSource).toContain('"datalist"');
+      expect(bundleSource).toContain("Search or create label");
+      expect(bundleSource).toContain("ui-command-list");
       expect(bundleSource).toContain("maxLength");
       expect(bundleSource).toContain("autoComplete");
       expect(bundleSource).toContain("256");
@@ -595,9 +629,10 @@ describe("compiled binary (bun run build first; skipped otherwise)", () => {
       for (const marker of DELETED_LEGACY_BUNDLE_MARKERS) {
         expect(bundleSource, `deleted legacy marker present: ${marker}`).not.toContain(marker);
       }
+      expect(legacyMountKeys(bundleSource)).toEqual([]);
       // Exactly one registration shape remains: `kind: "component"` with a
       // renderer, once per route and no more.
-      expect(bundleSource.split('kind:"component"').length - 1).toBe(5);
+      expect(bundleSource.split('kind:"component"').length - 1).toBe(6);
       // One SSE path and one API client path, unchanged by the deletion.
       expect(bundleSource.split("api/events").length - 1).toBe(1);
 
@@ -628,47 +663,40 @@ describe("compiled binary (bun run build first; skipped otherwise)", () => {
       // One CSS bundle: everything is concatenated in, so the page makes no
       // second stylesheet request.
       expect(stylesSource).not.toContain("@import");
-      // The semantic --wb-* token contract, dark mode, reduced motion, and
-      // visible keyboard focus all compiled in.
-      expect(stylesSource).toContain("--wb-color-canvas-default:");
-      expect(stylesSource).toContain("--wb-color-focus-outline:");
-      expect(stylesSource).toContain("--wb-control-medium:");
+      // The shadcn semantic tokens with the --wb-* names as aliases over them,
+      // dark mode, reduced motion, and visible keyboard focus all compiled in.
+      expect(stylesSource).toContain("--background:");
+      expect(stylesSource).toContain("--primary:");
+      expect(stylesSource).toMatch(/--wb-color-canvas-default:var\(--/);
       expect(stylesSource).toContain("@media (prefers-color-scheme:dark)");
+      expect(stylesSource).toContain("[data-theme=dark]");
       expect(stylesSource).toContain("@media (prefers-reduced-motion:reduce)");
       expect(stylesSource).toContain(":focus-visible");
-      // Phase F: the compatibility alias layer is gone, so every custom
-      // property the stylesheet consumes is a --wb-* token defined in the token
-      // layer. The legacy alias names appear neither as a declaration nor as a
-      // `var()` reference.
+      // Every custom property the shipped stylesheet consumes is declared in
+      // it, so nothing silently falls back to `initial`. Two are set inline by
+      // the views that render them (a label's and an avatar's own colour).
       expect(stylesSource).toContain(".live-indicator");
-      const consumedTokens = [...stylesSource.matchAll(/var\((--[a-z0-9-]+)/g)].map((match) => match[1]!);
-      expect(consumedTokens.length).toBeGreaterThan(0);
+      const consumedTokens = new Set([...stylesSource.matchAll(/var\((--[A-Za-z0-9_-]+)/g)].map((match) => match[1]!));
+      expect(consumedTokens.size).toBeGreaterThan(50);
+      const declaredTokens = new Set([...stylesSource.matchAll(/(?:^|[;{\s])(--[A-Za-z0-9_-]+):/g)].map((match) => match[1]!));
       for (const token of consumedTokens) {
-        expect(token, `non-semantic token consumed: ${token}`).toStartWith("--wb-");
+        if (token === "--label-color" || token === "--avatar-bg") continue;
+        expect(declaredTokens.has(token), `consumed custom property never declared: ${token}`).toBe(true);
       }
       // `--canvas-default:` also matches inside `--wb-color-canvas-default:`, so
       // the check is on the exact declaration and the exact `var()` reference.
-      for (const alias of ["--canvas-default", "--fg-muted", "--focus-outline", "--radius", "--header-bg"]) {
+      for (const alias of ["--canvas-default", "--fg-muted", "--focus-outline", "--header-bg"]) {
         expect(stylesSource, `legacy alias referenced: ${alias}`).not.toContain(`var(${alias})`);
         expect(stylesSource, `legacy alias defined: ${alias}`).not.toMatch(new RegExp(`(^|[;{])${alias}:`));
       }
-      expect(stylesSource).toMatch(/\.board-card\{[^}]*var\(--wb-shadow-small\)/);
-      // Phase C: the typed board's class names resolve against this same
-      // single stylesheet, and it still fetches nothing at all.
-      expect(stylesSource).toContain("board-column");
-      expect(stylesSource).toContain("board-card");
-      expect(stylesSource).toContain("quick-add");
-      // Phase D: the typed list's class names resolve against it too.
-      expect(stylesSource).toContain("list-table");
-      expect(stylesSource).toContain("list-toolbar");
-      expect(stylesSource).toContain("selection-bar");
-      expect(stylesSource).toContain("checkbox-hit-area");
-      // Phase E: and the typed detail view's class names as well.
-      expect(stylesSource).toContain("detail-title-input");
-      expect(stylesSource).toContain("detail-history");
-      expect(stylesSource).toContain("detail-comments");
-      expect(stylesSource).toContain("mention-list");
-      expect(stylesSource).toContain("diff-box");
+      // Every view's class names resolve against this same single stylesheet.
+      for (const selector of [
+        ".app-layout", ".sidebar", ".page-header", ".ui-btn", ".ui-dialog", ".ui-popover", ".ui-command-list",
+        ".bl-table", ".board-column", ".board-card", ".bd-card-top", ".list-table", ".wl-bulkbar",
+        ".mine-view", ".dv-props-body", ".dv-crumbs", ".insights-",
+      ]) {
+        expect(stylesSource, `selector missing from stylesheet: ${selector}`).toContain(selector);
+      }
       // The stylesheet still fetches nothing at all, after all three migrations.
       expect(stylesSource).not.toContain("@font-face");
       expect(stylesSource).not.toContain("url(");

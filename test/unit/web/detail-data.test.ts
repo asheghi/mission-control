@@ -289,7 +289,7 @@ describe("detailFromResponse", () => {
     const parsed = detailFromResponse(detailEnvelope());
     const item = parsed!.item as unknown as Record<string, unknown>;
     expect(Object.keys(item).sort()).toEqual(
-      ["assignee", "backlogPosition", "body", "closedAt", "createdAt", "id", "labels", "parentId", "priority", "status", "title", "type", "updatedAt"],
+      ["assignee", "backlogPosition", "body", "closedAt", "createdAt", "dueDate", "estimate", "id", "labels", "parentId", "priority", "status", "title", "type", "updatedAt"],
     );
     expect(item.commentCount).toBeUndefined();
     expect(item.author).toBeUndefined();
@@ -544,9 +544,39 @@ describe("the accepted view is safe to render", () => {
       expect(Object.prototype.hasOwnProperty.call(value, "injected")).toBe(false);
     }
     expect(Object.keys(item).sort()).toEqual(
-      ["assignee", "backlogPosition", "body", "closedAt", "createdAt", "id", "labels", "parentId", "priority", "status", "title", "type", "updatedAt"],
+      ["assignee", "backlogPosition", "body", "closedAt", "createdAt", "dueDate", "estimate", "id", "labels", "parentId", "priority", "status", "title", "type", "updatedAt"],
     );
-    expect(Object.keys(comment).sort()).toEqual(["author", "body", "createdAt", "id"]);
+    expect(Object.keys(comment).sort()).toEqual(["author", "body", "createdAt", "editedAt", "id"]);
     expect(Object.keys(entry).sort()).toEqual(["actorName", "createdAt", "field", "id", "newValue", "oldValue"]);
+  });
+});
+
+describe("planning fields and comment edits", () => {
+  test("dueDate and estimate are parsed, and absent values read as null", () => {
+    const planned = itemFromDetailResponse({ data: { ...validItem(), dueDate: "2026-12-24", estimate: 5 } });
+    expect(planned?.dueDate).toBe("2026-12-24");
+    expect(planned?.estimate).toBe(5);
+    const legacy = itemFromDetailResponse({ data: validItem() });
+    expect(legacy?.dueDate).toBeNull();
+    expect(legacy?.estimate).toBeNull();
+    const cleared = itemFromDetailResponse({ data: { ...validItem(), dueDate: null, estimate: null } });
+    expect(cleared?.dueDate).toBeNull();
+    expect(cleared?.estimate).toBeNull();
+  });
+
+  test("a malformed due date or estimate rejects the item", () => {
+    for (const dueDate of ["24/12/2026", "2026-12-24T00:00:00Z", 20261224, ""]) {
+      expect(itemFromDetailResponse({ data: { ...validItem(), dueDate } })).toBeNull();
+    }
+    for (const estimate of [-1, 1.5, "3", Number.NaN]) {
+      expect(itemFromDetailResponse({ data: { ...validItem(), estimate } })).toBeNull();
+    }
+  });
+
+  test("editedAt is carried on comments, null when never edited", () => {
+    const edited = commentFromResponse({ data: { comment: { ...validComment(), editedAt: "2024-05-03T09:00:00.000Z" } } });
+    expect(edited?.editedAt).toBe("2024-05-03T09:00:00.000Z");
+    expect(commentFromResponse({ data: { comment: validComment() } })?.editedAt).toBeNull();
+    expect(commentFromResponse({ data: { comment: { ...validComment(), editedAt: "not a time" } } })).toBeNull();
   });
 });

@@ -4,14 +4,14 @@ import * as apiModule from "../../api.js";
 import { isTerminalAuthError } from "../../public-errors.js";
 import { boardItemFromResponse, boardItemsFromResponse, isPositiveId, isWorkStatus } from "./data";
 import { BOARD_COLUMN_LABELS } from "./types";
-import type { BoardFocusRequest, BoardFocusTarget, BoardItem, BoardState, BoardViewProps } from "./types";
+import type { BoardFocusRequest, BoardFocusTarget, BoardItem, BoardItemPatch, BoardState, BoardViewProps } from "./types";
 
 type ApiResponse<T> = { data: T };
 
 interface BoardApi {
   listItems: (params: { limit: number }) => Promise<ApiResponse<unknown>>;
   createItem: (input: { title: string }) => Promise<ApiResponse<unknown>>;
-  updateItem: (id: number, patch: { status: WorkStatus }) => Promise<ApiResponse<unknown>>;
+  updateItem: (id: number, patch: Record<string, unknown>) => Promise<ApiResponse<unknown>>;
 }
 
 interface MoveIntent {
@@ -252,6 +252,29 @@ export function useBoard({ refreshGeneration, onAuthenticationFailure }: BoardVi
     }
   }, [isActive, refreshBoard, setCanonicalItems, setQuickBusy, terminalAuthentication, updateAcceptedItem]);
 
+  /**
+   * Change a card's priority or assignee in place. The card shows the new
+   * value at once; the server's answer replaces it, and a refusal restores the
+   * board from a fresh read so nothing stale is left on screen.
+   */
+  const updateItem = useCallback(async (id: number, patch: BoardItemPatch, wire: Record<string, unknown>): Promise<boolean> => {
+    if (!isActive() || !isPositiveId(id)) return false;
+    setCanonicalItems(canonicalRef.current.map((item) => item.id === id ? { ...item, ...patch } : item));
+    try {
+      const response = await api.updateItem(id, wire);
+      if (!isActive()) return false;
+      const returned = boardItemFromResponse(response);
+      if (returned !== null && returned.id === id) {
+        setCanonicalItems(canonicalRef.current.map((item) => item.id === id ? returned : item));
+      }
+      return true;
+    } catch (caught: unknown) {
+      if (!isActive() || terminalAuthentication(caught)) return false;
+      await refreshBoard(true);
+      throw caught;
+    }
+  }, [isActive, refreshBoard, setCanonicalItems, terminalAuthentication]);
+
   useEffect(() => {
     void refreshBoard();
   }, [refreshBoard, refreshGeneration]);
@@ -280,5 +303,6 @@ export function useBoard({ refreshGeneration, onAuthenticationFailure }: BoardVi
     refresh: () => { void refreshBoard(); },
     moveItem,
     addItem,
+    updateItem,
   };
 }

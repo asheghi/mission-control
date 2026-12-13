@@ -137,15 +137,19 @@ const PHASE_A_MARKERS = ["preact-marker", "phase-a", "Preact browser build activ
 // name, an ARIA attribute, a visible string) or a DOM API the board must call.
 
 // Product markers of the typed board: the column structure, the card's semantic
-// native anchor, the status control, and per-column quick add.
+// native anchor, the status control, and per-column quick add. The `board-*`
+// names are the stable structural hooks; the `bd-*` names are the card chrome
+// of the shadcn-style redesign (header row, label strip, footer, quick add).
 const TYPED_BOARD_MARKERS = [
   "board-column",
   "board-column-title",
   "board-cards",
-  "board-card-top",
-  "board-card-bottom",
-  "board-card-people",
-  "quick-add",
+  "board-card-title",
+  "bd-card-top",
+  "bd-card-labels",
+  "bd-card-foot",
+  "bd-add-row",
+  "bd-quick-add",
 ] as const;
 
 // Markers proving the card's status control is a native form control the
@@ -200,31 +204,39 @@ const TYPED_LIST_MARKERS = [
   "list-toolbar",
   "list-table-scroller",
   "list-table",
-  "list-labels",
+  "wl-labels",
   "list-item-title",
   "list-empty-row",
   "list-footer",
-  "selection-bar",
-  "checkbox-hit-area",
+  // The bulk-selection bar and the row checkbox of the redesigned table.
+  "wl-bulkbar",
+  "ui-checkbox",
 ] as const;
 
 // The accessible names and states the typed list carries. These are the
 // user-visible strings, so they are contract rather than implementation. Both the
 // hidden `<span>` and the `aria-label` fallback forms ship, because a Preact
 // bundle contains no HTML source text.
+// The faceted filters name themselves at runtime (`Filter by ${facet}` when
+// empty, `${title}: ${value}. Change filter` when set), so the minifier keeps
+// those halves as separate literals and the bundle is asserted on the halves.
 const TYPED_LIST_LABEL_MARKERS = [
   "Filter work items",
-  "All statuses",
-  "Any assignee",
-  "Any label",
   "Search titles",
-  "Clear filters",
+  "Filter by title…",
+  "Filter by ",
+  ". Change filter",
+  "Unfinished work due before today",
+  "Reset filters",
   "Load more",
   "Bulk actions",
+  " for selected items",
+  "Clear selection (Esc)",
   "Select all loaded work items",
-  "Select work item #",
+  "Select #",
   "Work items table",
-  "No work items match these filters.",
+  "No work items match these filters",
+  "No work items yet",
   "1 item loaded",
   " items loaded",
 ] as const;
@@ -273,9 +285,16 @@ const LEGACY_LIST_SIGNATURES = [
   // click/keydown instead of a real anchor.
   'role: "link"',
   "Open work item #",
-  // Its visible strings, distinct from the typed list's.
-  "Assign to…",
-  "Select #",
+  // Its visible strings, distinct from the typed list's. (The legacy module
+  // also said "Assign to…" and "Select #", but the redesigned list legitimately
+  // uses both — the bulk AssigneePicker placeholder and the row checkbox label —
+  // so they are no longer a signal of the legacy module and are not listed.)
+  "Assign selected to",
+  "updates failed",
+  "item(s)",
+  "Could not load items: ",
+  "Could not load filters: ",
+  "Search, filter, and manage every item in one place.",
 ] as const;
 
 // -----------------------------------------------------------------------------
@@ -294,17 +313,21 @@ const LEGACY_LIST_SIGNATURES = [
 // the field controls, the label editor, the description tabs, the comment
 // composer with its mention listbox, the comment list, and the history card.
 const TYPED_DETAIL_MARKERS = [
-  "detail-title-input",
-  "detail-controls",
-  "detail-labels",
+  "dv-title-field",
+  "detail-title",
+  "dv-props-body",
+  "property-trigger",
+  "dv-labels",
+  "dv-label-add",
   "detail-body",
+  "dv-segmented",
   "detail-comments",
   "detail-history",
   "comment-head",
   "mention-list",
   "mention-option",
   "diff-stat",
-  "label-suggestion",
+  "dv-crumbs",
 ] as const;
 
 // The accessible names and roles the typed detail view carries. These are the
@@ -313,18 +336,23 @@ const TYPED_DETAIL_MARKERS = [
 // contains no HTML source text.
 const TYPED_DETAIL_LABEL_MARKERS = [
   "Work item #",
-  "Back to board",
+  "Breadcrumb",
+  "Back to backlog",
+  "Item actions",
+  "Copy link to this item",
   "Description view",
+  "Edit description",
   "Preview",
   "Edit",
   "Mention suggestions",
   "Add a comment",
-  "No comments yet.",
+  "No activity yet. Start the conversation above.",
   "No history yet.",
-  "No labels",
-  "Add label…",
+  "Edit labels",
+  "Add label",
   "Delete item",
-  "description changed",
+  "updated the description",
+  "Description change by ",
 ] as const;
 
 // The failure states the typed detail hook publishes. They survive minification
@@ -352,7 +380,6 @@ const TYPED_DETAIL_CONTROL_MARKERS = [
   '"input"',
   '"textarea"',
   '"select"',
-  '"datalist"',
   '"option"',
   "onInput",
   "onChange",
@@ -414,6 +441,59 @@ const DISALLOWED_LIBRARY_SIGNATURES = [
   "nanostores",
 ] as const;
 
+// The shadcn semantic tokens the design system (`src/web/ui/`) and the redesigned
+// views consume. Each must be defined with a real value in :root and re-declared
+// by both dark blocks (the OS-preference block and the pinned data-theme=dark
+// block), or that surface stays light in dark mode.
+const SEMANTIC_THEME_TOKENS = [
+  "--background",
+  "--foreground",
+  "--card",
+  "--card-foreground",
+  "--popover",
+  "--popover-foreground",
+  "--primary",
+  "--primary-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--accent",
+  "--accent-foreground",
+  "--destructive",
+  "--border",
+  "--input",
+  "--ring",
+  "--overlay",
+  "--chart-1",
+  "--chart-2",
+  "--chart-3",
+  "--chart-4",
+  "--chart-5",
+  "--sidebar",
+  "--sidebar-foreground",
+  "--sidebar-accent",
+  "--sidebar-accent-foreground",
+  "--sidebar-border",
+  "--brand",
+  "--info",
+  "--info-subtle",
+  "--success",
+  "--success-subtle",
+  "--warning",
+  "--warning-subtle",
+  "--danger",
+  "--danger-subtle",
+  "--violet",
+  "--violet-subtle",
+  "--neutral-subtle",
+  "--shadow-xs",
+  "--shadow-sm",
+  "--shadow-md",
+  "--shadow-lg",
+  "--shadow-xl",
+] as const;
+
 /** Marker strings, matched literally rather than as regular expressions. */
 function contains(haystack: string, needle: string): boolean {
   return haystack.includes(needle);
@@ -422,6 +502,162 @@ function contains(haystack: string, needle: string): boolean {
 /** Total occurrences of a literal marker in a bundle. */
 function occurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
+}
+
+/**
+ * A legacy view definition's `mount:` property key, as the minifier writes it
+ * (`{...,mount:fn}`). A bare substring search is not enough: Preact's hooks
+ * module destructures its own `options.unmount` hook (`{...,unmount:ps,...}`),
+ * which contains `mount:` but is a third-party lifecycle hook, not a view
+ * definition. Only a key that *starts* at `mount` is a legacy mount.
+ */
+function legacyMountKeys(js: string): string[] {
+  return [...js.matchAll(/(?<![\w$])mount:/g)].map((match) => match[0]);
+}
+
+interface CssRule {
+  /** Enclosing at-rule preludes, outermost first (e.g. `@media (prefers-color-scheme:dark)`). */
+  readonly atRules: readonly string[];
+  readonly selector: string;
+  readonly body: string;
+}
+
+/**
+ * The leaf style rules of a (minified) stylesheet. A small brace walker is
+ * enough here: the bundle is machine-generated, and quoted strings are skipped
+ * so a `content:"{"` cannot unbalance it.
+ */
+function cssRules(css: string): CssRule[] {
+  const rules: CssRule[] = [];
+  const stack: string[] = [];
+  let start = 0;
+  let quote: string | null = null;
+  for (let index = 0; index < css.length; index += 1) {
+    const char = css[index]!;
+    if (quote !== null) {
+      if (char === "\\") index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "{") {
+      stack.push(css.slice(start, index).trim());
+      start = index + 1;
+    } else if (char === "}") {
+      const prelude = stack.pop() ?? "";
+      const body = css.slice(start, index);
+      if (!prelude.startsWith("@") && !body.includes("{")) {
+        rules.push({ atRules: stack.filter((entry) => entry.startsWith("@")), selector: prelude, body });
+      }
+      start = index + 1;
+    } else if (char === ";" && stack.length === 0) {
+      start = index + 1;
+    }
+  }
+  return rules;
+}
+
+/** The custom-property declarations of one rule body, in order. */
+function customProperties(body: string): Map<string, string> {
+  const declarations = new Map<string, string>();
+  let depth = 0;
+  let start = 0;
+  const flush = (end: number): void => {
+    const declaration = body.slice(start, end);
+    const colon = declaration.indexOf(":");
+    const name = declaration.slice(0, colon).trim();
+    if (colon > 0 && name.startsWith("--")) declarations.set(name, declaration.slice(colon + 1).trim());
+  };
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index]!;
+    if (char === "(") depth += 1;
+    else if (char === ")") depth -= 1;
+    else if (char === ";" && depth === 0) {
+      flush(index);
+      start = index + 1;
+    }
+  }
+  flush(body.length);
+  return declarations;
+}
+
+/** Every custom property declared by the rules matching `selector` exactly, under the given at-rule. */
+function tokensOf(css: string, selector: string, atRule?: string): Map<string, string> {
+  const tokens = new Map<string, string>();
+  for (const rule of cssRules(css)) {
+    if (rule.selector !== selector) continue;
+    const inAtRule = atRule === undefined ? rule.atRules.length === 0 : rule.atRules.includes(atRule);
+    if (!inAtRule) continue;
+    for (const [name, value] of customProperties(rule.body)) tokens.set(name, value);
+  }
+  return tokens;
+}
+
+const DARK_MEDIA = "@media (prefers-color-scheme:dark)";
+
+/** The three theme blocks of the token layer: light `:root`, OS-dark, and pinned dark. */
+function themeBlocks(css: string): { light: Map<string, string>; osDark: Map<string, string>; pinnedDark: Map<string, string> } {
+  return {
+    light: tokensOf(css, ":root"),
+    osDark: tokensOf(css, ":root:not([data-theme=light])", DARK_MEDIA),
+    pinnedDark: tokensOf(css, ":root[data-theme=dark]"),
+  };
+}
+
+/** A literal colour value: a token that is one paints the same in every theme. */
+const LITERAL_COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/;
+
+/** Every `--name` the stylesheet declares, in any rule. */
+function definedCustomProperties(css: string): Set<string> {
+  const defined = new Set<string>();
+  for (const rule of cssRules(css)) {
+    for (const name of customProperties(rule.body).keys()) defined.add(name);
+  }
+  return defined;
+}
+
+/**
+ * Custom properties a view sets on an element itself (`style="--x:…"` or
+ * `style={{ "--x": … }}`), which its stylesheet rule then consumes. These are
+ * defined at runtime, per element, rather than by the token layer.
+ */
+function inlineCustomProperties(): Set<string> {
+  const inline = new Set<string>();
+  for (const source of sourceModuleText()) {
+    if (!source.path.endsWith(".tsx")) continue;
+    for (const match of source.text.matchAll(/(--[a-z0-9-]+)["']?\s*:/g)) inline.add(match[1]!);
+  }
+  return inline;
+}
+
+/**
+ * The static class names a view's TSX modules render: every token of a literal
+ * `class="…"` attribute and every string argument of a `cn(…)` call. Dynamic
+ * names built from data are out of reach on purpose — this is the set a
+ * reviewer can see in the source.
+ */
+function viewClassNames(featureDir: string): Set<string> {
+  const names = new Set<string>();
+  const dir = join(WEB_SOURCE_DIR, featureDir);
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith(".tsx")) continue;
+    const text = readFileSync(join(dir, file), "utf8");
+    for (const match of text.matchAll(/\bclass(?:Name)?="([^"]*)"/g)) {
+      for (const name of match[1]!.split(/\s+/)) if (name !== "") names.add(name);
+    }
+    for (const call of text.matchAll(/\bcn\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g)) {
+      for (const literal of call[1]!.matchAll(/"([^"]*)"/g)) {
+        for (const name of literal[1]!.split(/\s+/)) if (/^[a-z][a-z0-9-]*$/.test(name)) names.add(name);
+      }
+    }
+  }
+  return names;
+}
+
+/** Whether a class name is the subject of at least one selector in the stylesheet. */
+function stylesheetHasClass(css: string, name: string): boolean {
+  return new RegExp(`\\.${name.replace(/[-]/g, "\\-")}(?![\\w-])`).test(css);
 }
 
 function startWithAssets(assets: Record<string, StaticAsset>): { url: string; stop(): void } {
@@ -614,10 +850,11 @@ describe("static web shell", () => {
       // Phase F: the compatibility bridge is gone with the modules that used it.
       // A surviving `setNavigateRenderer` would mean the shell still exports a
       // hook for an imperative view to re-render through; a surviving `mount:`
-      // would mean the registry still accepts one.
+      // key would mean the registry still accepts one. (Preact's own
+      // `options.unmount` hook is not a view definition; see legacyMountKeys.)
       expect(servedAppJs).not.toContain("setNavigateRenderer");
       expect(servedAppJs).not.toContain("navigateRenderer");
-      expect(servedAppJs).not.toContain("mount:");
+      expect(legacyMountKeys(servedAppJs)).toEqual([]);
 
       // Exactly one live transport, and it is the fetch-based SSE client:
       // a browser-native EventSource cannot carry the bearer header, and a
@@ -640,37 +877,75 @@ describe("static web shell", () => {
       // Exactly one stylesheet bundle: everything the page needs is already
       // concatenated in, so the browser makes no second CSS request.
       expect(servedCss).not.toContain("@import");
+      // The token layer is in what the browser receives: the shadcn semantic
+      // core and the --wb-* alias layer over it.
+      expect(servedCss).toContain("--background:");
       expect(servedCss).toContain("--wb-color-canvas-default:");
     } finally {
       server.stop();
     }
   });
 
-  test("the served stylesheet is the semantic --wb-* token contract", () => {
+  test("the served stylesheet is the shadcn semantic token contract, with --wb-* aliases over it", () => {
     const css = STATIC_ASSETS["/assets/styles.css"]!.body;
-    // The browser build minifies, so media features and declaration values lose
-    // their optional whitespace (`(prefers-color-scheme:dark)`, `--x:var(--y)`).
-    // Match the minified form and never depend on cosmetic spacing.
-    const containsToken = (token: string): boolean => contains(css, token);
+    const { light, osDark, pinnedDark } = themeBlocks(css);
 
-    // Canvas, focus, and control tokens are the theming contract components
-    // consume instead of hard-coded theme values. Each is *defined*, not merely
-    // referenced: a value of `var(--...)` after the colon would mean the token
-    // layer is missing and every component silently falls back.
-    for (const token of [
+    // The semantic core components consume instead of hard-coded theme values.
+    // Each is *defined* with a real value in :root — a `var(...)` there would
+    // mean the core is itself an alias and every component silently falls back
+    // — and is re-declared by both dark blocks, so no surface stays light-only.
+    for (const token of SEMANTIC_THEME_TOKENS) {
+      const value = light.get(token);
+      expect(value, `${token} is not defined in :root`).toBeDefined();
+      expect(value!, `${token} is an alias in :root, not a value`).not.toMatch(/^var\(/);
+      expect(osDark.has(token), `${token} is not re-declared for the OS dark preference`).toBe(true);
+      expect(pinnedDark.has(token), `${token} is not re-declared for data-theme=dark`).toBe(true);
+    }
+    // Non-colour tokens are real lengths, not empty or inherited values.
+    expect(light.get("--radius")).toMatch(/^\.?\d/);
+    expect(light.get("--wb-control-medium")).toMatch(/^\.?\d/);
+
+    // Layer 2: the --wb-* names the feature CSS predates the design system with
+    // survive as aliases onto layer 1, so they follow the theme by indirection.
+    for (const alias of [
       "--wb-color-canvas-default",
       "--wb-color-canvas-subtle",
       "--wb-color-canvas-inset",
+      "--wb-color-fg-default",
+      "--wb-color-fg-muted",
+      "--wb-color-border-default",
+      "--wb-color-border-muted",
+      "--wb-color-accent-emphasis",
       "--wb-color-focus-outline",
-      "--wb-control-medium",
+      "--wb-color-danger-fg",
+      "--wb-color-success-fg",
+      "--wb-shadow-small",
+      "--wb-shadow-medium",
+      "--wb-radius-medium",
     ]) {
-      expect(containsToken(`${token}:`), `${token} is not defined`).toBe(true);
+      const value = light.get(alias);
+      expect(value, `${alias} alias is not defined`).toBeDefined();
+      expect(value!, `${alias} does not point at the semantic layer`).toContain("var(--");
     }
-    expect(css).toMatch(/--wb-color-canvas-default:(?!var\()/);
-    expect(css).toMatch(/--wb-color-focus-outline:(?!var\()/);
-    expect(css).toMatch(/--wb-control-medium:(?!var\()/);
-    // A control height is a real length, not an empty or inherited value.
-    expect(css).toMatch(/--wb-control-medium:\s*\d/);
+    // An alias resolves to a token the core really defines — never to a name
+    // that a token rename has orphaned.
+    for (const [name, value] of light) {
+      if (!name.startsWith("--wb-")) continue;
+      for (const target of value.matchAll(/var\((--[a-z0-9-]+)/g)) {
+        expect(light.has(target[1]!), `${name} aliases an undefined token ${target[1]}`).toBe(true);
+      }
+    }
+    // A --wb-color-* alias holding a literal colour would paint the same in both
+    // themes. The one exception is deliberate: avatar initials sit on a
+    // saturated chip in either theme, so they stay near-white.
+    const literalColourAliases = [...light]
+      .filter(([name, value]) => name.startsWith("--wb-color-") && !value.includes("var(--") && LITERAL_COLOUR.test(value))
+      .map(([name]) => name);
+    expect(literalColourAliases).toEqual(["--wb-color-avatar-fg"]);
+    // The alias layer is theme-agnostic: dark mode only overrides the core.
+    for (const name of [...osDark.keys(), ...pinnedDark.keys()]) {
+      expect(name, `dark block overrides an alias: ${name}`).not.toStartWith("--wb-");
+    }
 
     // One bundle carries the whole stylesheet: no @import survives to fetch a
     // second same-origin (or third-party) file at runtime.
@@ -688,18 +963,26 @@ describe("static web shell", () => {
     expect(css).toMatch(/:root\[data-theme=dark\]/);
     expect(css).toContain("color-scheme:light");
     expect(css).toContain("color-scheme:dark");
-    // The dark block re-declares the semantic tokens; it must not simply repeat
-    // the light values under a component selector.
-    const darkBlock = css.slice(css.indexOf("@media (prefers-color-scheme:dark)"));
-    expect(darkBlock).toMatch(/--wb-color-canvas-default:(?!var\()/);
-    expect(darkBlock).toMatch(/--wb-color-focus-outline:(?!var\()/);
-    // The dark canvas is a different value from the light one, so the override
-    // is a real theme and not a copy of the default block.
-    const lightCanvas = css.match(/--wb-color-canvas-default:([^;}]+)/)?.[1];
-    const darkCanvas = darkBlock.match(/--wb-color-canvas-default:([^;}]+)/)?.[1];
-    expect(lightCanvas).toBeDefined();
-    expect(darkCanvas).toBeDefined();
-    expect(darkCanvas).not.toBe(lightCanvas);
+    // The dark blocks re-declare the semantic core with real values, under the
+    // :root theme selectors rather than component selectors.
+    const { light, osDark, pinnedDark } = themeBlocks(css);
+    for (const token of ["--background", "--foreground", "--card", "--primary", "--muted-foreground", "--border", "--ring"]) {
+      const lightValue = light.get(token);
+      const darkValue = osDark.get(token);
+      expect(darkValue, `${token} missing from the dark block`).toBeDefined();
+      expect(darkValue!, `${token} is an alias in the dark block`).not.toMatch(/^var\(/);
+      // A different value from the light one, so the override is a real theme
+      // and not a copy of the default block.
+      expect(darkValue, `${token} is identical in light and dark`).not.toBe(lightValue);
+    }
+    // The OS-preference block and the pinned data-theme=dark block are one
+    // palette declared twice; they must not drift apart.
+    expect(Object.fromEntries(pinnedDark)).toEqual(Object.fromEntries(osDark));
+    // Dark mode never introduces a token light mode lacks: every override has a
+    // default, so a light page can never consume an undefined variable.
+    for (const name of osDark.keys()) {
+      expect(light.has(name), `dark-only token: ${name}`).toBe(true);
+    }
 
     // Motion is opt-out: transitions and animations collapse when the user asks
     // for reduced motion.
@@ -820,17 +1103,30 @@ describe("static web shell", () => {
     expect(apiImporters.map((source) => source.path).sort()).toEqual([
       "features/backlog/BacklogView.tsx",
       "features/board/hooks.ts",
+      "features/detail/Header.tsx",
+      "features/detail/SubItems.tsx",
       "features/detail/attachments.ts",
       "features/detail/components.tsx",
       "features/detail/hooks.ts",
+      "features/insights/hooks.ts",
       "features/list/hooks.ts",
       "features/mine/MineView.tsx",
+      // The shared participant/label directory every picker reads.
+      "lib/directory.ts",
       // The entry point consumes a `#token=...` development link before the app
       // renders, so the token is adopted and erased from the address bar before
       // the shell's first getToken() check. It reaches the same one client.
       "main.tsx",
       "public-errors.js",
+      // The shell and its global surfaces: sidebar, command palette, create
+      // dialog, and label manager.
       "shell/AppShell.tsx",
+      "shell/CommandPalette.tsx",
+      "shell/CreateItemDialog.tsx",
+      "shell/LabelsDialog.tsx",
+      // The shared work-item pickers (label/assignee/parent) create labels and
+      // search items through the same client.
+      "ui/work.tsx",
     ]);
     for (const source of apiImporters) {
       // `public-errors.js` sits beside the client and reaches it the same way,
@@ -855,19 +1151,38 @@ describe("static web shell", () => {
   });
 
 
-  test("the stylesheet consumes only semantic --wb-* tokens", () => {
+  test("every custom property the stylesheet consumes resolves to a defined token", () => {
     const css = STATIC_ASSETS["/assets/styles.css"]!.body;
 
-    // Phase F deleted the compatibility alias layer. Every custom property the
-    // stylesheet *consumes* is now a --wb-* token, so a rule can no longer paint
-    // through an alias that a future token rename would silently orphan. Only
-    // the definition sites are exempt, and those are the token layer itself.
-    const consumed = [...css.matchAll(/var\((--[a-z0-9-]+)/g)].map((match) => match[1]!);
-    expect(consumed.length).toBeGreaterThan(0);
-    for (const token of consumed) {
-      expect(token, `non-semantic token consumed: ${token}`).toStartWith("--wb-");
+    // A rule that paints through `var(--x)` where nothing defines `--x` silently
+    // falls back to `initial` — a transparent background, an invisible border —
+    // and no build step notices. Every consumed name must be declared by the
+    // stylesheet itself (the token layer, or a component's own local custom
+    // property), or set inline by the view that renders the element.
+    const defined = definedCustomProperties(css);
+    const inline = inlineCustomProperties();
+    const consumed = new Set([...css.matchAll(/var\(\s*(--[A-Za-z0-9_-]+)/g)].map((match) => match[1]!));
+    expect(consumed.size).toBeGreaterThan(50);
+    const unresolved = [...consumed].filter((name) => !defined.has(name) && !inline.has(name));
+    expect(unresolved, "consumed custom properties with no definition").toEqual([]);
+    // The inline escape hatch stays narrow: only names the token layer does not
+    // own, so a view cannot paper over a missing theme token from JavaScript.
+    const { light } = themeBlocks(css);
+    for (const name of inline) {
+      expect(light.has(name), `view sets a theme token inline: ${name}`).toBe(false);
     }
-    // The alias names are gone entirely — not merely unused.
+
+    // Every token a theme block declares is consumed by something or is part of
+    // the documented semantic contract — the theme layer is not where dead
+    // names accumulate unnoticed. (Spot-check the semantic core instead of all
+    // 150-odd names: each must reach at least one rule, directly or via alias.)
+    for (const token of ["--background", "--foreground", "--border", "--ring", "--primary", "--muted-foreground"]) {
+      expect(consumed.has(token), `semantic token never consumed: ${token}`).toBe(true);
+    }
+
+    // The pre-token alias names from before the --wb-* layer are gone entirely —
+    // not merely unused. (`--success-subtle` and `--danger-subtle` are no longer
+    // on this list: they are now real semantic tokens of the shadcn palette.)
     for (const alias of [
       "--canvas-default",
       "--canvas-subtle",
@@ -881,9 +1196,7 @@ describe("static web shell", () => {
       "--accent-muted",
       "--accent-subtle",
       "--success-fg",
-      "--success-subtle",
       "--danger-fg",
-      "--danger-subtle",
       "--attention-fg",
       "--attention-subtle",
       "--neutral-emphasis",
@@ -893,29 +1206,12 @@ describe("static web shell", () => {
       "--header-bg",
       "--base-white",
     ]) {
-      // `var(--canvas-default)` and the definition `--canvas-default:` are both
-      // failures: the first means a rule still consumes the alias, the second
-      // that the alias block survived. A --wb-* token that merely *ends* in one
-      // of these names (e.g. --wb-color-canvas-default) must not trip this.
       expect(css, `legacy alias consumed: ${alias}`).not.toContain(`var(${alias})`);
-      expect(css, `legacy alias defined: ${alias}`).not.toContain(`${alias}:`);
+      expect(defined.has(alias), `legacy alias defined: ${alias}`).toBe(false);
     }
 
-    // The tokens the components actually depend on are still defined, and the
-    // radius/shadow aliases resolve to the token layer rather than vanishing
-    // with the compatibility block that used to hold them.
-    for (const token of [
-      "--wb-color-canvas-default:",
-      "--wb-color-focus-outline:",
-      "--wb-radius-medium:",
-      "--wb-shadow-small:",
-      "--wb-shadow-medium:",
-      "--wb-control-medium:",
-    ]) {
-      expect(css, `${token} is not defined`).toContain(token);
-    }
-    // A rule really does paint through the token core directly, which is the
-    // whole point of the migration: the board card is the canonical example.
+    // A rule really does paint through the token layer: the board card is the
+    // canonical example.
     expect(css).toMatch(/\.board-card\{[^}]*var\(--wb-shadow-small\)/);
   });
 
@@ -1379,7 +1675,7 @@ describe("typed list bundle (Phase D)", () => {
       expect(contains(js, marker), `typed list marker missing: ${marker}`).toBe(true);
     }
     // The empty and loading states survive the migration.
-    expect(js).toContain("No work items match these filters.");
+    expect(js).toContain("No work items match these filters");
     expect(js).toContain("Loading work items…");
     expect(js).toContain("Refreshing work items…");
   });
@@ -1419,10 +1715,14 @@ describe("typed list bundle (Phase D)", () => {
     expect(js).toContain("assigneeId");
     expect(js).toContain("Unassign");
 
-    // The list's class names resolve against the one served stylesheet.
-    for (const selector of ["list-table", "list-toolbar", "selection-bar", "list-footer", "checkbox-hit-area"]) {
-      expect(contains(css, selector), `list selector missing from stylesheet: ${selector}`).toBe(true);
+    // The list's class names resolve against the one served stylesheet: every
+    // `wl-*` class the list renders has a rule, and so do its structural hooks.
+    for (const selector of ["list-table", "list-toolbar", "wl-bulkbar", "list-footer", "ui-checkbox"]) {
+      expect(stylesheetHasClass(css, selector), `list selector missing from stylesheet: ${selector}`).toBe(true);
     }
+    const unstyled = [...viewClassNames("features/list")]
+      .filter((name) => name.startsWith("wl-") && !stylesheetHasClass(css, name));
+    expect(unstyled, "list classes with no stylesheet rule").toEqual([]);
   });
 
   test("the list view is registered as a Preact component, not a legacy mount", () => {
@@ -1454,8 +1754,8 @@ describe("typed list bundle (Phase D)", () => {
     // Detail is no longer the one legacy view: Phase E migrated it to a Preact
     // component, so the legacy `mount` path has no remaining registrant. That
     // absence is exactly what the check above is testing for, now that the last
-    // legacy view is gone.
-    expect(js).not.toContain("mount:");
+    // legacy view is gone. (A `mount:` key, not Preact's `unmount:` hook.)
+    expect(legacyMountKeys(js)).toEqual([]);
 
     // No former module URL serves a second, independently loadable copy of the
     // list — neither the legacy source module nor a pre-bundle feature module.
@@ -1566,7 +1866,8 @@ describe("typed list bundle (Phase D)", () => {
       // The typed list's structure is in what the browser actually receives.
       expect(served).toContain("list-table");
       expect(served).toContain("Filter work items");
-      expect(served).toContain("Select work item #");
+      expect(served).toContain("Select all loaded work items");
+      expect(served).toContain("wl-bulkbar");
       expect(served).not.toContain("updateSelectionBar");
 
       // Every former list module URL stays a 404 rather than becoming a second,
@@ -1585,7 +1886,7 @@ describe("typed list bundle (Phase D)", () => {
       const servedCss = await styles.text();
       expect(servedCss).toContain("list-table");
       expect(servedCss).toContain("list-toolbar");
-      expect(servedCss).toContain("selection-bar");
+      expect(servedCss).toContain(".wl-bulkbar");
     } finally {
       server.stop();
     }
@@ -1676,26 +1977,44 @@ describe("typed detail bundle (Phase E)", () => {
     expect(js).toContain("1e5");
     expect(js).toContain("64");
     expect(js).toContain("20");
-    // The label input is offered the catalogue through a native datalist, and
+    // The label editor is offered the catalogue through the design system's
+    // command combobox (a searchable listbox that can also create a label), and
     // the mention listbox is keyed by the participant id the server sent.
-    expect(js).toContain("datalist");
+    expect(js).toContain("Search or create label…");
+    expect(js).toContain("No labels match.");
+    expect(js).toContain("ui-command-list");
     expect(js).toContain("listbox");
-    expect(js).toContain("#/board");
+    expect(js).toContain("#/backlog");
 
     // The detail view's class names resolve against the one served stylesheet.
     for (const selector of [
-      "detail-title-input",
-      "detail-controls",
-      "detail-labels",
-      "detail-body",
+      "dv-title-field",
+      "dv-title",
+      "dv-props-body",
+      "dv-labels",
+      "dv-segmented",
+      "dv-body-input",
       "detail-comments",
       "detail-history",
       "mention-list",
       "mention-option",
       "diff-box",
     ]) {
-      expect(contains(css, selector), `detail selector missing from stylesheet: ${selector}`).toBe(true);
+      expect(stylesheetHasClass(css, selector), `detail selector missing from stylesheet: ${selector}`).toBe(true);
     }
+    // And no other `dv-*` class the view renders is left without a rule. These
+    // few are deliberately unstyled semantic containers or text hooks whose
+    // layout comes from a shared parent rule (`.dv-section-head`, `.dv-card`,
+    // the Button variant); a new unstyled name has to be added here knowingly.
+    const unstyled = [...viewClassNames("features/detail")]
+      .filter((name) => name.startsWith("dv-") && !stylesheetHasClass(css, name))
+      .sort();
+    expect(unstyled, "detail classes with no stylesheet rule").toEqual([
+      "dv-description",
+      "dv-more",
+      "dv-progress-text",
+      "dv-subitems",
+    ]);
   });
 
   test("the detail view is registered as a Preact component, not a legacy mount", () => {
@@ -1729,12 +2048,14 @@ describe("typed detail bundle (Phase E)", () => {
       expect(contains(js, signature), `legacy detail signature present: ${signature}`).toBe(false);
     }
     // With detail migrated, no view definition carries a `mount` any more: the
-    // registry's legacy path has no remaining registrant.
-    expect(js).not.toContain("mount:");
-    // The two class names the legacy module shared with the typed view are kept
-    // on purpose — the stylesheet and both suites still target them — so their
-    // presence is not a legacy-module signal.
-    expect(js).toContain('class:"detail-title-input"');
+    // registry's legacy path has no remaining registrant. The only `mount:`
+    // substring left in the bundle is Preact's own `options.unmount` hook,
+    // which legacyMountKeys deliberately does not count.
+    expect(legacyMountKeys(js)).toEqual([]);
+    expect(js).toContain("unmount:");
+    // The typed view's title control is a native, labelled textarea — the
+    // component the legacy module's imperative title input was replaced by.
+    expect(js).toContain('id:"detail-title",class:"dv-title"');
 
     // No former module URL serves a second, independently loadable copy of the
     // detail view — neither the legacy source module nor a pre-bundle feature
@@ -1858,7 +2179,7 @@ describe("typed detail bundle (Phase E)", () => {
       expect(served).toBe(STATIC_ASSETS["/assets/app.js"]!.body);
       // The typed detail view's structure is in what the browser actually
       // receives, and the legacy module's helpers are not.
-      expect(served).toContain("detail-title-input");
+      expect(served).toContain("dv-title-field");
       expect(served).toContain("Mention suggestions");
       expect(served).toContain("Could not load this item. Please try again.");
       expect(served).not.toContain("renderMarkdown");
@@ -1878,7 +2199,7 @@ describe("typed detail bundle (Phase E)", () => {
       expect(styles.status).toBe(200);
       expect(styles.headers.get("content-type")).toBe(CSS_TYPE);
       const servedCss = await styles.text();
-      expect(servedCss).toContain("detail-title-input");
+      expect(servedCss).toContain(".dv-title-field");
       expect(servedCss).toContain("detail-history");
       expect(servedCss).toContain("mention-list");
     } finally {
@@ -1900,26 +2221,31 @@ describe("backlog table bundle", () => {
   test("the served bundle carries the nested table's markers", () => {
     const js = STATIC_ASSETS["/assets/app.js"]!.body;
 
+    // The `backlog-*` names are the stable structural hooks (tests and the e2e
+    // suite target them); the `bl-*` names are the redesigned table's chrome.
     for (const marker of [
       "backlog-table",
       "backlog-table-scroller",
       "backlog-item-cell",
       "backlog-item-title",
-      "backlog-indent",
       "backlog-toggle",
+      "backlog-root-row",
       "backlog-child-row",
-      "backlog-child-count",
-      "backlog-labels",
+      "bl-indent",
+      "bl-child-count",
+      "bl-labels",
+      "bl-quick-add",
     ]) {
       expect(contains(js, marker), `backlog table marker missing: ${marker}`).toBe(true);
     }
     // The tree is a real table with a caption and column headers, not a list of
     // divs, and it announces its own loading and empty states.
-    expect(js).toContain("table");
+    expect(js).toContain('"table"');
+    expect(js).toContain('"caption"');
     expect(js).toContain("colSpan");
-    expect(js).toContain("Backlog items table");
+    expect(js).toContain("Backlog items in priority order, with sub-items nested under their parent.");
     expect(js).toContain("Loading backlog…");
-    expect(js).toContain("No backlog items");
+    expect(js).toContain("Your backlog is empty");
   });
 
   test("disclosure state ships as ARIA on the toggle, not as styling alone", () => {
@@ -1938,8 +2264,8 @@ describe("backlog table bundle", () => {
     // direction of the disclosure is announced, not just its state.
     expect(js).toContain("Collapse");
     expect(js).toContain("Expand");
-    expect(js).toContain("sub-task");
-    expect(js).toContain("sub-tasks");
+    expect(js).toContain("sub-item");
+    expect(js).toContain("sub-items");
     // The indent spacers and the count badge are decorative: the hierarchy is
     // stated by the row's aria-level and the toggle's label instead.
     expect(js).toContain("aria-hidden");
@@ -1955,8 +2281,10 @@ describe("backlog table bundle", () => {
     // A `\u2026` written inside JSX text or a JSX attribute is not a JS string
     // escape, so it shipped as the five visible characters `u2026`. The real
     // ellipsis must be present, and the escaped spelling must appear nowhere.
-    expect(js).toContain("Add an upcoming work item…");
+    expect(js).toContain("Add to the backlog…");
     expect(js).toContain("Loading backlog…");
+    expect(js).toContain("Add a description…");
+    expect(js).toContain("Search or create label…");
     for (const [name, body] of [["app.js", js], ["styles.css", css]] as const) {
       expect(body.includes("u2026"), `${name} ships a literal \\u2026`).toBe(false);
     }
@@ -2004,26 +2332,31 @@ describe("backlog table bundle", () => {
   test("the stylesheet resolves every backlog table class, from tokens only", () => {
     const css = STATIC_ASSETS["/assets/styles.css"]!.body;
 
-    for (const selector of [
-      ".backlog-table",
-      ".backlog-table-scroller",
-      ".backlog-item-cell",
-      ".backlog-item-title",
-      ".backlog-indent",
-      ".backlog-toggle",
-      ".backlog-child-row",
-      ".backlog-child-count",
-      ".backlog-labels",
-      ".backlog-empty-row",
-    ]) {
-      expect(contains(css, selector), `backlog selector missing from stylesheet: ${selector}`).toBe(true);
+    // Every `bl-*` class the backlog renders has a rule. `bl-cell-icon` is the
+    // one deliberate exception: a column-kind marker on cells that `.bl-cell`
+    // already sizes, kept so a future rule can target those columns.
+    const unstyled = [...viewClassNames("features/backlog")]
+      .filter((name) => name.startsWith("bl-") && !stylesheetHasClass(css, name))
+      .sort();
+    expect(unstyled, "backlog classes with no stylesheet rule").toEqual(["bl-cell-icon"]);
+    for (const selector of ["bl-table", "bl-scroller", "bl-row", "bl-indent", "bl-toggle", "bl-child-count", "bl-labels", "bl-quick-add"]) {
+      expect(stylesheetHasClass(css, selector), `backlog selector missing from stylesheet: ${selector}`).toBe(true);
     }
-    // The row grid is a table: cells keep their borders and the nested rows are
-    // marked by their own class rather than by inline style.
-    expect(css).toMatch(/\.backlog-table\{[^}]*border-collapse:collapse/);
-    expect(css).toMatch(/\.backlog-child-row\{/);
-    // Indentation is built from token-width spacers, so the tree's depth is not
-    // capped at the number of rules a stylesheet happens to carry.
-    expect(css).toMatch(/\.backlog-indent\{[^}]*var\(--wb-space-4\)/);
+    // The row grid is a real table with its own border model, and the tree's
+    // disclosure state is styled from the ARIA state, not a parallel class.
+    expect(css).toMatch(/\.bl-table\{[^}]*border-collapse:/);
+    expect(css).toMatch(/\.bl-toggle\[aria-expanded=true\]/);
+    // Indentation is one spacer per level, each drawing its guide line from the
+    // border token, so the tree's depth is not capped by the stylesheet.
+    expect(css).toMatch(/\.bl-indent\{[^}]*width:/);
+    expect(css).toMatch(/\.bl-indent:before\{[^}]*var\(--border\)/);
+
+    // From tokens only: no backlog rule paints with a literal colour, so the
+    // table follows the theme in both light and dark.
+    const backlogRules = cssRules(css).filter((rule) => /\.(?:bl|backlog)-/.test(rule.selector));
+    expect(backlogRules.length).toBeGreaterThan(20);
+    for (const rule of backlogRules) {
+      expect(LITERAL_COLOUR.test(rule.body), `literal colour in ${rule.selector}`).toBe(false);
+    }
   });
 });
