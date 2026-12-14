@@ -3,6 +3,7 @@ import { WorkboardEventBroker } from "../app/events";
 import { WorkboardService } from "../app/workboard";
 import { authenticate } from "../auth/service/authenticate";
 import { createApiHandler } from "../api/app/createApiHandler";
+import { ComposeService } from "../compose/ComposeService";
 import { initializeDatabase } from "../db/database/initializeDatabase";
 import { systemClock } from "../domain/types/systemClock";
 import type { Clock } from "../domain/types";
@@ -54,6 +55,9 @@ export async function runServeCommand(ctx: CommandContext, rest: readonly string
       authenticate: (credential, now) => authenticate(db, credential, now),
       clock,
       staticAssets: STATIC_ASSETS,
+      // Composing runs local agent CLIs (claude, codex, opencode) for signed-in
+      // people. `--no-compose` or WORKBOARD_COMPOSE=off turns it off.
+      ...(composeEnabled(args) ? { compose: new ComposeService() } : {}),
       disableIdleTimeout: (request) => server?.timeout(request, 0),
     });
     server = Bun.serve({ hostname: host, port, fetch: handler });
@@ -90,4 +94,8 @@ export async function runServeCommand(ctx: CommandContext, rest: readonly string
     void server?.stop(true);
     try { db.close(); } finally { releaseServePid(dataDir, process.pid); }
   }
+}
+
+function composeEnabled(args: ReturnType<typeof parseArgs>): boolean {
+  return !flag(args, "no-compose") && process.env.WORKBOARD_COMPOSE !== "off";
 }

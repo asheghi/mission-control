@@ -56,6 +56,12 @@ export function registerItemRoutes(router: HttpRouter, deps: ItemRouteDeps): voi
     return jsonSuccess(deps.service.bulkUpdateItems(ctx.actor, input), undefined, ctx.requestId);
   });
 
+  // A whole tree of new items (e.g. a reviewed AI draft), all or nothing.
+  router.add("POST", "/api/items/tree", async (ctx) => {
+    const input = await readJsonBody(ctx.request, deps.maxBodyBytes);
+    return jsonSuccess(deps.service.createItemTree(ctx.actor, input), undefined, ctx.requestId, 201);
+  });
+
   router.add("GET", "/api/insights", (ctx) => {
     const today = single(ctx.url, "today");
     return jsonSuccess(

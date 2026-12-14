@@ -2,6 +2,7 @@ import type { Clock } from "../../domain/types";
 import type { AuthenticatedActor } from "../../auth/service";
 import type { WorkboardService } from "../../app/workboard";
 import type { WorkboardEventBroker } from "../../app/events";
+import type { ComposeService } from "../../compose/ComposeService";
 import type { DurationClock, Logger } from "../../observability/logger";
 
 export interface StaticAsset {
@@ -31,6 +32,11 @@ export interface ApiHandlerDependencies {
    * body, comment, item title, or URL with a query string.
    */
   readonly logger?: Logger;
+  /**
+   * Drafts work items with a local AI agent CLI. Absent: the compose endpoints
+   * report the feature as turned off.
+   */
+  readonly compose?: ComposeService;
   /** Duration source for records; defaults to a monotonic clock. */
   readonly durationClock?: DurationClock;
 }

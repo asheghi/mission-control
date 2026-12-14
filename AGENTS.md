@@ -188,6 +188,17 @@ so run them before calling work done.
   imported, applied idempotently on any command (`PRAGMA user_version`).
 - `src/api/` — HTTP router, REST endpoints, SSE `/api/events`, stateless MCP
   HTTP adapter, auth middleware.
+- `src/compose/` — "Compose with AI": discovers local agent CLIs
+  (`claude`, `codex`, `opencode`) and their models/reasoning levels, runs one
+  headless with no tools in a temp dir, and normalizes its JSON answer into a
+  draft tree (`ComposeService`; the process runner and PATH lookup are
+  injectable, so tests never spawn a real agent). Routes in `src/api/compose/`;
+  the reviewed draft is created through `WorkboardService.createItemTree`
+  (`POST /api/items/tree`, one transaction). UI in `src/web/features/compose/`.
+  The editable prompt template (instructions + body format) is stored in the
+  `board_settings` key/value table (migration 006; a missing row means the
+  default in `src/domain/compose-template/`); `buildComposePrompt` always
+  appends the fixed contract (limits, labels, placement, no tools, JSON).
 - `src/auth/`, `src/mcp/` (stdio + the fourteen tools), `src/cli.ts` (all CLI
   commands), `src/maintenance/` (backup, serve PID lock), `src/observability/`
   (logger, request log, diagnostics), `src/dev/` (the development seed —

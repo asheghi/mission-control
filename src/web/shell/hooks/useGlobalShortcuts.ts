@@ -1,5 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { openCommandPalette } from "../../lib/bus/openCommandPalette";
+import { openCompose } from "../../lib/bus/openCompose";
 import { openCreateItem } from "../../lib/bus/openCreateItem";
 import { isTypingTarget } from "../isTypingTarget";
 
@@ -26,6 +27,7 @@ export function useGlobalShortcuts(onShowShortcuts: () => void): void {
       }
       if (key === "g") { pendingG = Date.now() + 1200; return; }
       if (key === "c") { event.preventDefault(); openCreateItem(); return; }
+      if (key === "a") { event.preventDefault(); openCompose(); return; }
       if (key === "/") { event.preventDefault(); openCommandPalette(); return; }
       if (event.key === "?") { event.preventDefault(); onShowShortcuts(); }
     };

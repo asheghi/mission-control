@@ -28,6 +28,9 @@ import { addComment } from "./service/addComment";
 import { buildDetail } from "./service/buildDetail";
 import { bulkUpdateItems } from "./service/bulkUpdateItems";
 import { createItem } from "./service/createItem";
+import { createItemTree } from "./service/createItemTree";
+import { getComposeTemplate } from "./service/getComposeTemplate";
+import { updateComposeTemplate } from "./service/updateComposeTemplate";
 import { createLabel } from "./service/createLabel";
 import { createParticipant } from "./service/createParticipant";
 import { createRelationship } from "./service/createRelationship";
@@ -48,6 +51,8 @@ import { parseInput } from "../domain/validation/parseInput";
 import { positiveIdSchema } from "../domain/validation/positiveIdSchema";
 import type {
   BulkUpdateResult,
+  ComposeTemplateDto,
+  CreateItemTreeResult,
   InsightsDto,
   ItemDetailDto,
   ItemListResult,
@@ -60,6 +65,8 @@ import type {
 export type { AttachmentTarget, UploadAttachmentInput } from "./attachment-support/types";
 export type {
   BulkUpdateResult,
+  ComposeTemplateDto,
+  CreateItemTreeResult,
   InsightsDto,
   ItemDetailDto,
   ItemListResult,
@@ -159,6 +166,20 @@ export class WorkboardService {
 
   createItem(actor: Actor, input: unknown): ItemDetailDto {
     return createItem(this.ctx, actor, input);
+  }
+
+  /** Creates a reviewed tree of new items in one transaction. */
+  createItemTree(actor: Actor, input: unknown): CreateItemTreeResult {
+    return createItemTree(this.ctx, actor, input);
+  }
+
+  /** The board-wide prompt template for composing items with an AI agent. */
+  getComposeTemplate(_actor: Actor): ComposeTemplateDto {
+    return getComposeTemplate(this.ctx);
+  }
+
+  updateComposeTemplate(actor: Actor, input: unknown): ComposeTemplateDto {
+    return updateComposeTemplate(this.ctx, actor, input);
   }
 
   updateItem(actor: Actor, itemId: number, patch: unknown): UpdateItemResult {

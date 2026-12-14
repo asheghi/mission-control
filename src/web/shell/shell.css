@@ -28,13 +28,14 @@ body { font-family: var(--font-sans); font-size: 0.875rem; line-height: 1.5; -we
 .sidebar-actions { display: grid; gap: 0.5rem; }
 .sidebar-new { width: 100%; justify-content: flex-start; }
 .sidebar-new .sidebar-kbd { margin-left: auto; background: color-mix(in oklch, var(--primary-foreground) 15%, transparent); border-color: transparent; color: inherit; opacity: 0.8; }
-.sidebar-search {
+.sidebar-search, .sidebar-compose {
   display: flex; align-items: center; gap: 0.5rem; width: 100%; height: 2.25rem; min-height: 0; padding: 0 0.625rem;
   border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--background); box-shadow: var(--shadow-xs);
   color: var(--muted-foreground); font-size: 0.8125rem; cursor: pointer; text-align: left;
 }
-.sidebar-search:hover { color: var(--foreground); background: var(--background); border-color: var(--input); }
-.sidebar-search span { flex: 1; }
+.sidebar-search:hover, .sidebar-compose:hover { color: var(--foreground); background: var(--background); border-color: var(--input); }
+.sidebar-search span, .sidebar-compose span { flex: 1; }
+.sidebar-compose > .ui-icon, .sidebar-compose > svg { color: var(--primary); }
 .sidebar-nav { display: flex; flex-direction: column; gap: 1px; flex: 1; overflow-y: auto; }
 .sidebar-group-label { margin: 0.75rem 0.5rem 0.25rem; color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
 .sidebar-nav a, .sidebar-link {

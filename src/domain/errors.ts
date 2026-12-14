@@ -6,4 +6,5 @@ export type WorkboardErrorCode =
   | "FORBIDDEN"
   | "PAYLOAD_TOO_LARGE"
   | "METHOD_NOT_ALLOWED"
+  | "AGENT_FAILED"
   | "INTERNAL";

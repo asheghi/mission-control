@@ -2,12 +2,14 @@ import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { itemCreated } from "../lib/bus/itemCreated";
 import { openCommandPalette } from "../lib/bus/openCommandPalette";
+import { openCompose } from "../lib/bus/openCompose";
 import { openCreateItem } from "../lib/bus/openCreateItem";
 import { refreshDirectory } from "../lib/directory/refreshDirectory";
 import { Icon } from "../ui/icons/Icon";
 import { Button } from "../ui/primitives/Button";
 import { Toaster } from "../ui/toast/Toaster";
 import { CommandPalette, type PaletteAction } from "./CommandPalette";
+import { ComposeDialog } from "../features/compose/ComposeDialog";
 import { CreateItemDialog } from "./CreateItemDialog";
 import { useGlobalShortcuts } from "./hooks/useGlobalShortcuts";
 import { LabelsDialog } from "./LabelsDialog";
@@ -45,6 +47,7 @@ export function SignedInLayout({ hash, navEntries, active, live, theme, onToggle
   }));
   const actions: PaletteAction[] = [
     { id: "create", label: "Create work item", icon: "plus", shortcut: "C", keywords: "new add", run: () => { openCreateItem(); } },
+    { id: "compose", label: "Compose work items with AI", icon: "sparkles", shortcut: "A", keywords: "ai agent draft plan generate claude codex opencode", run: () => { openCompose(); } },
     { id: "labels", label: "Manage labels", icon: "tag", keywords: "tags", run: () => { setLabelsOpen(true); } },
     { id: "overdue", label: "Show overdue work", icon: "clock", keywords: "late due", run: () => { location.hash = "#/list?due=overdue"; } },
     { id: "theme", label: `Switch to ${theme === "dark" ? "light" : "dark"} theme`, icon: theme === "dark" ? "sun" : "moon", keywords: "dark light mode", run: onToggleTheme },
@@ -88,6 +91,7 @@ export function SignedInLayout({ hash, navEntries, active, live, theme, onToggle
         </main>
       </div>
       <CreateItemDialog />
+      <ComposeDialog />
       <CommandPalette navigation={navigation} actions={actions} />
       <LabelsDialog open={labelsOpen} onOpenChange={setLabelsOpen} />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

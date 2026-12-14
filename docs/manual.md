@@ -123,6 +123,25 @@ built on a shadcn/ui-style design system (light and dark themes).
   opens the command palette: find items by text or `#id`, jump to any view,
   manage labels, toggle the theme. `G` then `B`/`K`/`L`/`M`/`I` jumps to
   Backlog, Board, All work, My work, or Insights; `?` lists every shortcut.
+- **Compose with AI** (`A`, the sidebar, or the palette) — describe work in
+  plain language (a feature, a bug report, meeting notes) and an AI agent CLI
+  installed on the *server* drafts one or more work items, nested as features →
+  stories → tasks when the request is large. Pick the **agent** (Claude Code,
+  Codex, or OpenCode — whichever are on the server's PATH), the **model** it
+  offers, and the **reasoning** level that model supports; the choice is
+  remembered. The draft opens for review: edit titles, types, priorities, and
+  descriptions, drop labels, and deselect items (a deselected item drops its
+  sub-items). Nothing is written until **Create**, which adds the whole tree in
+  one all-or-nothing step. A row's menu and an item's header offer **Compose
+  sub-items with AI** to draft under that item. **Edit prompt template** (a
+  link in the same dialog) changes, for the whole board, the agent's
+  *instructions* (how it picks types, splits work, titles and prioritises) and
+  the *work item body format* (a Markdown outline every description follows,
+  e.g. "## Problem / ## Definition of done"). The template is stored in the
+  board's database, so it survives restarts and backups; **Reset to default**
+  returns a field to the built-in text. The JSON answer format, size limits,
+  labels, and "use no tools" rule are always added by the server and cannot
+  be edited away. See §9 for how the agents run.
 - **Backlog** — the ordered, nested backlog. Drag rows (or use a row's menu)
   to reorder, indent, and outdent; change status, priority, and assignee in
   place; add sub-items from the row menu.
@@ -381,6 +400,10 @@ the credential binds the actor).
 | `POST /api/items` | Create |
 | `GET /api/items/:id` | Detail with parent, children, relationships, comments + history |
 | `PATCH /api/items/:id` | Partial update (incl. `dueDate`, `estimate`; `null` clears) |
+| `POST /api/items/tree` | Create a tree of new items in one transaction: `{"parentId": id\|null, "items": [{title, type, body?, priority?, estimate?, labels?, children?}]}` — ≤50 items, ≤3 levels |
+| `GET /api/compose/agents` | Agent CLIs found on the server, with models and reasoning levels (`?refresh=1` rescans). People only |
+| `GET /api/compose/template`, `PUT /api/compose/template` | Read or change the board-wide compose template: `{"instructions"?, "bodyFormat"?}` — a string saves a field, `null` resets it to the default. People only |
+| `POST /api/compose` | Draft items with an agent: `{"agent", "model", "effort"?, "prompt", "parentId"?}` → a proposed tree; writes nothing. People only; `502 AGENT_FAILED` when the agent fails |
 | `POST /api/items/bulk` | One atomic patch over up to 200 items: `{"ids": [..], "patch": {status, priority, assigneeId, type, dueDate, estimate, addLabels, removeLabels}}` |
 | `DELETE /api/items/:id` | Remove |
 | `POST /api/items/:id/relationships` | Add a relationship (`related`, `predecessor`, `successor`, `duplicate`, `duplicate_of`) |
@@ -446,6 +469,17 @@ workboard restore [--input backup.db] [--force]
 workboard doctor [--host <host>] [--port <port>]
 ```
 
+- **serve — composing with AI**: the Web UI's Compose dialog runs `claude`,
+  `codex`, or `opencode` on the server, as the server's user, with its login
+  and config. Each run happens in a fresh empty temp directory and is kept
+  from acting: Claude Code gets no tools and no MCP servers (`--tools ""`);
+  Codex runs in its read-only sandbox (it can read files, but not change them
+  or reach the network); OpenCode runs a dedicated agent with shell, edits,
+  web access, and subagents denied, and reads outside the directory refused.
+  A run times out after five minutes and is cancelled if the browser goes
+  away. Only `human` participants can start one. A service manager's minimal
+  PATH may hide the CLIs: list extra directories in `WORKBOARD_AGENT_PATH`.
+  Turn the feature off with `serve --no-compose` or `WORKBOARD_COMPOSE=off`.
 - **serve**: binds loopback by default (`--host`/`--port`, or
   `WORKBOARD_PORT`). It takes an exclusive OS-managed `flock` in the data
   directory (Linux/macOS); another `serve` on the same board is refused.

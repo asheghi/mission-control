@@ -8,6 +8,7 @@ import { registerParticipantRoutes } from "../participants";
 import { registerLabelRoutes } from "../labels";
 import { registerAttachmentRoutes } from "../attachments/registerAttachmentRoutes";
 import { registerEventsRoute } from "../events/registerEventsRoute";
+import { registerComposeRoutes } from "../compose/registerComposeRoutes";
 import { handleMcpRequest } from "../mcp-http/handleMcpRequest";
 import { MCP_ENDPOINT_PATH } from "../mcp-http/MCP_ENDPOINT_PATH";
 import { createLogger } from "../../observability/logger/createLogger";
@@ -37,6 +38,12 @@ export function createApiHandler(deps: ApiHandlerDependencies): (request: Reques
   registerParticipantRoutes(router, { service: deps.service, maxBodyBytes });
   registerLabelRoutes(router, { service: deps.service, maxBodyBytes });
   registerAttachmentRoutes(router, { service: deps.service });
+  registerComposeRoutes(router, {
+    service: deps.service,
+    compose: deps.compose,
+    maxBodyBytes,
+    ...(deps.disableIdleTimeout !== undefined ? { disableIdleTimeout: deps.disableIdleTimeout } : {}),
+  });
   registerEventsRoute(router, {
     broker: deps.broker,
     ...(deps.heartbeatMs !== undefined ? { heartbeatMs: deps.heartbeatMs } : {}),

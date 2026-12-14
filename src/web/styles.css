@@ -11,6 +11,7 @@
 @import "./features/detail/view.css";
 @import "./features/mine/view.css";
 @import "./features/insights/view.css";
+@import "./features/compose/view.css";
 html { min-width: 0; }
 body {
   margin: 0;

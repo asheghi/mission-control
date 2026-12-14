@@ -1,4 +1,5 @@
 import { openCommandPalette } from "../lib/bus/openCommandPalette";
+import { openCompose } from "../lib/bus/openCompose";
 import { openCreateItem } from "../lib/bus/openCreateItem";
 import { useDirectory } from "../lib/directory/useDirectory";
 import { Icon } from "../ui/icons/Icon";
@@ -28,6 +29,11 @@ export function Sidebar({ navEntries, active, live, theme, onToggleTheme, onSign
           New item
           <Kbd class="sidebar-kbd">C</Kbd>
         </Button>
+        <button type="button" class="sidebar-compose" onClick={() => { openCompose(); }}>
+          <Icon name="sparkles" size={15} />
+          <span>Compose with AI</span>
+          <Kbd>A</Kbd>
+        </button>
         <button type="button" class="sidebar-search" onClick={() => { openCommandPalette(); }}>
           <Icon name="search" size={15} />
           <span>Search…</span>

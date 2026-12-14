@@ -9,4 +9,5 @@ export const STATUS_BY_CODE: Readonly<Record<number, WorkboardErrorCode>> = {
   409: "CONFLICT",
   413: "PAYLOAD_TOO_LARGE",
   500: "INTERNAL",
+  502: "AGENT_FAILED",
 };

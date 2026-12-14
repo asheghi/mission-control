@@ -4,6 +4,7 @@ import { DropdownMenu } from "../../ui/overlays/DropdownMenu";
 import { Icon } from "../../ui/icons/Icon";
 import { TypeIcon } from "../../ui/work/TypeIcon";
 import { toast } from "../../ui/toast/toast";
+import { openCompose } from "../../lib/bus/openCompose";
 import { openCreateItem } from "../../lib/bus/openCreateItem";
 import { isRecord } from "../../lib/isRecord";
 import { getItem } from "../../api/getItem";
@@ -115,6 +116,7 @@ export function DetailHeader({ detail, onDelete }: { detail: DetailState; onDele
           )}
           items={[
             { label: "Add sub-item", icon: "plus", onSelect: () => openCreateItem({ parentId: item.id }) },
+            { label: "Compose sub-items with AI", icon: "sparkles", onSelect: () => { openCompose({ parentId: item.id }); } },
             { kind: "separator" },
             { label: "Copy link", icon: "link", onSelect: copyLink },
             { label: "Copy ID", icon: "hash", onSelect: copyId },

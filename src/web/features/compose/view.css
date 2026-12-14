@@ -1,0 +1,42 @@
+/* Compose with AI dialog: prompt step, agent picker, and the review tree. */
+.compose-dialog .ui-dialog-body { display: grid; gap: 0.75rem; padding-top: 1rem; }
+.compose-prompt-step { display: grid; gap: 0.75rem; }
+.compose-prompt.ui-textarea { min-height: 9rem; resize: vertical; }
+.compose-agent-row { display: flex; align-items: flex-end; gap: 0.5rem; }
+.compose-agent-picker { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(12rem, 2fr) minmax(8rem, 1fr); gap: 0.5rem; flex: 1; }
+.compose-field { display: grid; gap: 0.25rem; min-width: 0; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; }
+.compose-status { display: flex; align-items: center; gap: 0.5rem; margin: 0; color: var(--muted-foreground); font-size: 0.8125rem; }
+.compose-footer { display: flex; align-items: center; gap: 0.5rem; width: 100%; }
+.compose-footer-spacer { flex: 1; }
+
+.compose-review-step { display: grid; gap: 0.5rem; }
+.compose-meta { margin: 0; color: var(--muted-foreground); font-size: 0.75rem; }
+.compose-notes { margin: 0; padding: 0.5rem 0.75rem; border-radius: calc(var(--radius) - 2px); background: var(--muted); font-size: 0.8125rem; }
+.compose-tree { display: grid; gap: 0.25rem; max-height: min(60vh, 34rem); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.compose-row { display: grid; gap: 0.375rem; padding: 0.375rem 0.5rem 0.375rem calc(0.5rem + var(--compose-depth, 0) * 1.5rem); border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--background); }
+.compose-row.is-excluded { opacity: 0.55; }
+.compose-row.is-excluded .compose-row-title { text-decoration: line-through; }
+.compose-row-main { display: flex; align-items: center; gap: 0.375rem; min-width: 0; }
+.compose-row-main .property-trigger { flex: none; height: 1.75rem; border-color: var(--border); }
+.compose-row-title.ui-input { flex: 1; min-width: 6rem; height: 1.75rem; padding: 0 0.375rem; border-color: transparent; box-shadow: none; font-weight: 500; }
+.compose-row-title.ui-input:hover:not(:disabled) { border-color: var(--border); }
+.compose-row-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.75rem; height: 1.75rem; border: 0; border-radius: calc(var(--radius) - 4px); background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.compose-row-toggle:hover { background: var(--muted); color: var(--foreground); }
+.compose-row-labels { display: flex; flex-wrap: wrap; gap: 0.25rem; padding-left: 1.75rem; }
+.compose-row-body.ui-textarea { margin-left: 1.75rem; width: calc(100% - 1.75rem); font-size: 0.8125rem; resize: vertical; }
+
+@media (max-width: 640px) {
+  .compose-agent-row { flex-direction: column; align-items: stretch; }
+  .compose-agent-picker { grid-template-columns: 1fr; }
+  .compose-row { padding-left: calc(0.5rem + var(--compose-depth, 0) * 0.75rem); }
+}
+
+/* Prompt template link and editor. */
+.compose-template-link { margin: 0; color: var(--muted-foreground); font-size: 0.75rem; }
+.compose-template-link .ui-link { padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.compose-template-link .ui-link:disabled { opacity: 0.5; cursor: default; }
+.compose-template-form { display: grid; gap: 1rem; }
+.compose-template-field { display: grid; gap: 0.375rem; }
+.compose-template-field-header { display: flex; align-items: center; gap: 0.5rem; }
+.compose-template-hint { margin: 0; color: var(--muted-foreground); font-size: 0.75rem; }
+.compose-template-text.ui-textarea { font-family: var(--wb-font-family-mono, ui-monospace, monospace); font-size: 0.8125rem; resize: vertical; }

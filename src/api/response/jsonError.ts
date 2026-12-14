@@ -10,6 +10,7 @@ const STATUS_BY_CODE: Record<WorkboardErrorCode, number> = {
   PAYLOAD_TOO_LARGE: 413,
   METHOD_NOT_ALLOWED: 405,
   INTERNAL: 500,
+  AGENT_FAILED: 502,
 };
 
 export function jsonError(

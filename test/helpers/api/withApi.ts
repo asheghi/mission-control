@@ -8,6 +8,7 @@ import { WorkboardEventBroker } from "../../../src/app/events";
 import { authenticate } from "../../../src/auth/service/authenticate";
 import { issueToken } from "../../../src/auth/service/issueToken";
 import { createApiHandler } from "../../../src/api/app/createApiHandler";
+import type { ComposeService } from "../../../src/compose/ComposeService";
 import type { Actor } from "../../../src/domain/types";
 import { advancingClock } from "./advancingClock";
 
@@ -24,7 +25,7 @@ export interface ApiFixture {
 
 export async function withApi(
   fn: (api: ApiFixture) => Promise<void>,
-  overrides: { maxBodyBytes?: number; heartbeatMs?: number } = {},
+  overrides: { maxBodyBytes?: number; heartbeatMs?: number; compose?: ComposeService } = {},
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "wb-api-"));
   const db = initializeDatabase(dir);
@@ -47,6 +48,7 @@ export async function withApi(
       clock,
       ...(overrides.maxBodyBytes !== undefined ? { maxBodyBytes: overrides.maxBodyBytes } : {}),
       heartbeatMs: overrides.heartbeatMs ?? 30,
+      ...(overrides.compose !== undefined ? { compose: overrides.compose } : {}),
     }),
   });
 

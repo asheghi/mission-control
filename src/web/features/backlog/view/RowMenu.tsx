@@ -1,3 +1,4 @@
+import { openCompose } from "../../../lib/bus/openCompose";
 import { openCreateItem } from "../../../lib/bus/openCreateItem";
 import { DropdownMenu } from "../../../ui/overlays/DropdownMenu";
 import type { MenuEntry } from "../../../ui/overlays/DropdownMenu";
@@ -29,6 +30,7 @@ export function RowMenu({ item, actions, hasChildren, busy, onMove, onDelete }: 
   const items: MenuEntry[] = [
     { label: "Open", icon: "externalLink", onSelect: () => { location.hash = `#/item/${item.id}`; } },
     { label: "Add sub-item", icon: "plus", onSelect: () => openCreateItem({ parentId: item.id }) },
+    { label: "Compose sub-items with AI", icon: "sparkles", onSelect: () => { openCompose({ parentId: item.id }); } },
     { kind: "separator" },
     moveEntry("up", "Move up", "arrowUp", "Alt ↑"),
     moveEntry("down", "Move down", "arrowDown", "Alt ↓"),

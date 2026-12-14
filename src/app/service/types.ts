@@ -95,3 +95,19 @@ export interface MyWorkResult {
   readonly items: readonly MyWorkItemDto[];
   readonly nextCursor: string | null;
 }
+
+/** What `createItemTree` wrote, in creation (depth-first) order. */
+export interface CreateItemTreeResult {
+  readonly rootIds: readonly number[];
+  readonly items: readonly { readonly id: number; readonly parentId: number | null; readonly title: string }[];
+}
+
+/** The compose prompt template as the board uses it, plus what it overrides. */
+export interface ComposeTemplateDto {
+  readonly instructions: string;
+  readonly bodyFormat: string;
+  readonly defaults: { readonly instructions: string; readonly bodyFormat: string };
+  readonly customized: { readonly instructions: boolean; readonly bodyFormat: boolean };
+  readonly updatedAt: string | null;
+  readonly updatedBy: { readonly id: number; readonly name: string } | null;
+}
