@@ -3,7 +3,7 @@
 // SECURITY — code here prints a live bearer token on purpose, for a throwaway
 // local board only. See the security note at the top of scripts/dev.ts.
 import { spawn } from "node:child_process";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 export const ENTRY = resolve(import.meta.dir, "..", "src", "entry.ts");
 export const BUN = process.execPath;

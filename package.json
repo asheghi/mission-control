@@ -15,6 +15,8 @@
     "workboard": "bun run src/entry.ts",
     "seed": "bun run src/entry.ts seed",
     "typecheck": "bun run build:web && tsc --noEmit",
+    "lint": "bun --bun eslint .",
+    "check": "bun run typecheck && bun run lint",
     "test": "bun run build:web && bun test",
     "test:e2e": "bun run build && bun test test/e2e",
     "test:e2e:web": "bun run build:web && bun test test/e2e/web-ui.test.ts",
@@ -26,7 +28,10 @@
     "zod": "4.5.4"
   },
   "devDependencies": {
+    "@eslint/js": "9.39.5",
     "@types/bun": "1.2.5",
-    "typescript": "5.7.3"
+    "eslint": "9.39.5",
+    "typescript": "5.7.3",
+    "typescript-eslint": "8.75.0"
   }
 }
