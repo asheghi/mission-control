@@ -1,9 +1,14 @@
 import { useEffect, useState } from "preact/hooks";
-import { Button, DropdownMenu, Icon, TypeIcon, toast } from "../../ui";
-import { openCreateItem } from "../../lib/bus";
-import * as api from "../../api.js";
-import { ancestorChain } from "./activity";
-import { itemFromDetailResponse } from "./data";
+import { Button } from "../../ui/primitives/Button";
+import { DropdownMenu } from "../../ui/overlays/DropdownMenu";
+import { Icon } from "../../ui/icons/Icon";
+import { TypeIcon } from "../../ui/work/TypeIcon";
+import { toast } from "../../ui/toast/toast";
+import { openCreateItem } from "../../lib/bus/openCreateItem";
+import { isRecord } from "../../lib/isRecord";
+import { getItem } from "../../api/getItem";
+import { ancestorChain } from "./activity/ancestorChain";
+import { itemFromDetailResponse } from "./data/itemFromDetailResponse";
 import type { DetailItem, DetailState } from "./types";
 
 type Crumb = Pick<DetailItem, "id" | "title" | "type" | "parentId">;
@@ -16,20 +21,21 @@ function useAncestors(parent: DetailItem | null): readonly Crumb[] {
   const parentId = parent?.id ?? null;
   const grandparentId = parent?.parentId ?? null;
   useEffect(() => {
-    let cancelled = false;
+    const live = { cancelled: false };
+    const cancelled = (): boolean => live.cancelled;
     void (async () => {
       let next = grandparentId;
       let depth = 0;
-      while (next !== null && depth < 5 && !cancelled) {
+      while (next !== null && depth < 5 && !cancelled()) {
         let crumb = crumbCache.get(next);
         if (crumb === undefined) {
           try {
-            const response = await api.getItem(next) as { data?: { item?: unknown } };
-            const item = itemFromDetailResponse({ data: response.data?.item });
+            const response = await getItem(next);
+            const item = itemFromDetailResponse({ data: isRecord(response.data) ? response.data["item"] : undefined });
             if (item === null) return;
             crumb = { id: item.id, title: item.title, type: item.type, parentId: item.parentId };
             crumbCache.set(item.id, crumb);
-            if (!cancelled) setVersion((value) => value + 1);
+            if (!cancelled()) setVersion((value) => value + 1);
           } catch {
             return;
           }
@@ -38,7 +44,7 @@ function useAncestors(parent: DetailItem | null): readonly Crumb[] {
         depth += 1;
       }
     })();
-    return () => { cancelled = true; };
+    return () => { live.cancelled = true; };
   }, [parentId, grandparentId]);
   return parent === null ? [] : ancestorChain<Crumb>(parent, (id) => crumbCache.get(id));
 }
@@ -47,23 +53,18 @@ function itemUrl(id: number): string {
   return `${location.origin}${location.pathname}#/item/${id}`;
 }
 
+/**
+ * Copies `text`, or, where clipboard access is refused (insecure origin, no
+ * permission), shows it selected in a prompt so the user can copy it by hand.
+ * Resolves true only when the clipboard write itself succeeded.
+ */
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // Clipboard access can be refused (insecure origin, no permission); the
-    // legacy path still works from a user gesture.
-    const field = document.createElement("textarea");
-    field.value = text;
-    field.setAttribute("readonly", "");
-    field.style.position = "fixed";
-    field.style.opacity = "0";
-    document.body.append(field);
-    field.select();
-    const copied = document.execCommand("copy");
-    field.remove();
-    return copied;
+    window.prompt("Copy with Ctrl+C / ⌘C:", text);
+    return false;
   }
 }
 
@@ -73,10 +74,10 @@ export function DetailHeader({ detail, onDelete }: { detail: DetailState; onDele
   if (item === null) return null;
   const hasChildren = detail.children.length > 0;
   const copyLink = (): void => {
-    void copyText(itemUrl(item.id)).then((copied) => copied ? toast.success("Link copied") : toast.error("Could not copy the link"));
+    void copyText(itemUrl(item.id)).then((copied) => { if (copied) toast.success("Link copied"); });
   };
   const copyId = (): void => {
-    void copyText(`#${item.id}`).then((copied) => copied ? toast.success(`Copied #${item.id}`) : toast.error("Could not copy the ID"));
+    void copyText(`#${item.id}`).then((copied) => { if (copied) toast.success(`Copied #${item.id}`); });
   };
   return (
     <header class="page-header dv-header">

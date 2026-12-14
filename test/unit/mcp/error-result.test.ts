@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ValidationError } from "../../../src/domain/errors";
+import { ValidationError } from "../../../src/domain/errors/ValidationError";
 import { mcpErrorResult } from "../../../src/mcp/error-result";
 
 describe("mcpErrorResult", () => {

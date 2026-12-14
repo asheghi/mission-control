@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { addDays, daysUntil, dueState, formatDueDate, localToday, relativeTime } from "../../../src/web/lib/dates";
+import { addDays } from "../../../src/web/lib/dates/addDays";
+import { daysUntil } from "../../../src/web/lib/dates/daysUntil";
+import { dueState } from "../../../src/web/lib/dates/dueState";
+import { formatDueDate } from "../../../src/web/lib/dates/formatDueDate";
+import { localToday } from "../../../src/web/lib/dates/localToday";
+import { relativeTime } from "../../../src/web/lib/dates/relativeTime";
 
 describe("calendar-date helpers", () => {
   test("localToday formats the local calendar day", () => {

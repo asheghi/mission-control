@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { authenticate, issueToken, issueTokenFromSecret, revokeTokenById } from "../../../src/auth/service";
-import { TOKEN_SECRET_LENGTH, TOKEN_SECRET_PREFIX, generateTokenSecret, tokenPrefixOf } from "../../../src/auth/tokens";
+import { authenticate } from "../../../src/auth/service/authenticate";
+import { issueToken } from "../../../src/auth/service/issueToken";
+import { issueTokenFromSecret } from "../../../src/auth/service/issueTokenFromSecret";
+import { revokeTokenById } from "../../../src/auth/service/revokeTokenById";
+import { TOKEN_SECRET_LENGTH } from "../../../src/auth/tokens/TOKEN_SECRET_LENGTH";
+import { TOKEN_SECRET_PREFIX } from "../../../src/auth/tokens/TOKEN_SECRET_PREFIX";
+import { generateTokenSecret } from "../../../src/auth/tokens/generateTokenSecret";
+import { tokenPrefixOf } from "../../../src/auth/tokens/tokenPrefixOf";
 import type { Database } from "bun:sqlite";
-import { initializeDatabase } from "../../../src/db/database";
-import { createParticipant } from "../../../src/db/repositories/participants";
-import { findTokenByDigest } from "../../../src/db/repositories/tokens";
-import { withTempDataDir } from "../../helpers/temp-dir";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
+import { createParticipant } from "../../../src/db/repositories/participants/createParticipant";
+import { findTokenByDigest } from "../../../src/db/repositories/tokens/findTokenByDigest";
+import { withTempDataDir } from "../../helpers/withTempDataDir";
 
 function setup(db: Database) {
   const human = createParticipant(db, {

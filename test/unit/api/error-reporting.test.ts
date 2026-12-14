@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { reportUnexpectedError } from "../../../src/api/response";
+import { reportUnexpectedError } from "../../../src/api/response/reportUnexpectedError";
 
 function capture(run: () => void): string[] {
   const messages: string[] = [];

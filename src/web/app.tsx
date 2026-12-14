@@ -2,7 +2,9 @@ import { useErrorBoundary } from "preact/hooks";
 import { AppShell } from "./shell/AppShell";
 
 function TopLevelErrorBoundary() {
-  const [error, resetError] = useErrorBoundary();
+  const boundary = useErrorBoundary();
+  const error: unknown = boundary[0];
+  const resetError = boundary[1];
 
   if (error !== undefined) {
     return (

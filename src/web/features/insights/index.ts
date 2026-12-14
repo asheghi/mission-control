@@ -1,4 +1,4 @@
-import { registerView } from "../../views";
+import { registerView } from "../../views/registerView";
 import { InsightsView } from "./InsightsView";
 
 registerView("insights", {

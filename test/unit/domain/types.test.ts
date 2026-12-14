@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { PRIORITIES, PARTICIPANT_KINDS, WORK_STATUSES, systemClock } from "../../../src/domain/types";
+import { PRIORITIES } from "../../../src/domain/types/PRIORITIES";
+import { PARTICIPANT_KINDS } from "../../../src/domain/types/PARTICIPANT_KINDS";
+import { WORK_STATUSES } from "../../../src/domain/types/WORK_STATUSES";
+import { systemClock } from "../../../src/domain/types/systemClock";
 
 describe("domain constants", () => {
   test("participant kinds", () => {

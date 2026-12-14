@@ -1,19 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import {
-  bodySchema,
-  colorSchema,
-  commentBodySchema,
-  handleSchema,
-  labelNameSchema,
-  parseInput,
-  participantKindSchema,
-  positiveIdSchema,
-  prioritySchema,
-  titleSchema,
-  tokenNameSchema,
-  workStatusSchema,
-} from "../../../src/domain/validation";
-import { ValidationError } from "../../../src/domain/errors";
+import { bodySchema } from "../../../src/domain/validation/bodySchema";
+import { colorSchema } from "../../../src/domain/validation/colorSchema";
+import { commentBodySchema } from "../../../src/domain/validation/commentBodySchema";
+import { handleSchema } from "../../../src/domain/validation/handleSchema";
+import { labelNameSchema } from "../../../src/domain/validation/labelNameSchema";
+import { parseInput } from "../../../src/domain/validation/parseInput";
+import { participantKindSchema } from "../../../src/domain/validation/participantKindSchema";
+import { positiveIdSchema } from "../../../src/domain/validation/positiveIdSchema";
+import { prioritySchema } from "../../../src/domain/validation/prioritySchema";
+import { titleSchema } from "../../../src/domain/validation/titleSchema";
+import { tokenNameSchema } from "../../../src/domain/validation/tokenNameSchema";
+import { workStatusSchema } from "../../../src/domain/validation/workStatusSchema";
+import { ValidationError } from "../../../src/domain/errors/ValidationError";
 
 describe("enum validators", () => {
   test.each([

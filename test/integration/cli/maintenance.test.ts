@@ -5,11 +5,14 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCli } from "../../../src/cli";
-import { initializeDatabase } from "../../../src/db/database";
+import { runCli } from "../../../src/cli/runCli";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
 import { WorkboardService } from "../../../src/app/workboard";
-import { LOCAL_ACTOR_BOOTSTRAP } from "../../../src/app/local-actor";
-import { claimServePid, findRunningServePid, releaseServePid, servePidFilePath } from "../../../src/maintenance/serve-lock";
+import { LOCAL_ACTOR_BOOTSTRAP } from "../../../src/app/LOCAL_ACTOR_BOOTSTRAP";
+import { claimServePid } from "../../../src/maintenance/serve-lock/claimServePid";
+import { findRunningServePid } from "../../../src/maintenance/serve-lock/findRunningServePid";
+import { releaseServePid } from "../../../src/maintenance/serve-lock/releaseServePid";
+import { servePidFilePath } from "../../../src/maintenance/serve-lock/servePidFilePath";
 
 function makeDir(): string {
   return mkdtempSync(join(tmpdir(), "wb-maint-"));

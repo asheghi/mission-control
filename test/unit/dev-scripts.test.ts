@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { devOrigin, parseOptions } from "../../scripts/dev-common";
-import { tokenAcceptedOnOrigin } from "../../scripts/dev-probe";
+import { devOrigin } from "../../scripts/dev-common/devOrigin";
+import { parseOptions } from "../../scripts/dev-common/parseOptions";
+import { tokenAcceptedOnOrigin } from "../../scripts/dev-probe/tokenAcceptedOnOrigin";
 
 describe("development options", () => {
   test("seed is a switch and value options are strict", () => {
@@ -26,9 +27,9 @@ describe("development origin verification", () => {
       return new Response("foreign app");
     } });
     try {
-      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port!, "test-credential")).toBe("no");
+      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port, "test-credential")).toBe("no");
       expect(authenticated).toBe(false);
-    } finally { server.stop(true); }
+    } finally { void server.stop(true); }
   });
   test("requires a valid authenticated participant envelope", async () => {
     let valid = false;
@@ -37,17 +38,17 @@ describe("development origin verification", () => {
       return Response.json(valid ? { data: [{ id: 1, name: "dev", kind: "human" }] } : { participants: [] });
     } });
     try {
-      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port!, "test-credential")).toBe("no");
+      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port, "test-credential")).toBe("no");
       valid = true;
-      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port!, "test-credential")).toBe("yes");
-    } finally { server.stop(true); }
+      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port, "test-credential")).toBe("yes");
+    } finally { void server.stop(true); }
   });
   test("refuses redirects", async () => {
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch() {
       return new Response(null, { status: 302, headers: { location: "/other" } });
     } });
     try {
-      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port!, "test-credential")).toBe("no");
-    } finally { server.stop(true); }
+      expect(await tokenAcceptedOnOrigin("127.0.0.1", server.port, "test-credential")).toBe("no");
+    } finally { void server.stop(true); }
   });
 });

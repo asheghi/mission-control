@@ -19,7 +19,7 @@
     "check": "bun run typecheck && bun run lint",
     "test": "bun run build:web && bun test",
     "test:e2e": "bun run build && bun test test/e2e",
-    "test:e2e:web": "bun run build:web && bun test test/e2e/web-ui.test.ts",
+    "test:e2e:web": "bun run build:web && bun test test/e2e/web-ui-",
     "build": "bun run build:web && bun build ./src/entry.ts --compile --outfile dist/workboard"
   },
   "dependencies": {

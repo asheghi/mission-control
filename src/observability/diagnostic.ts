@@ -14,6 +14,8 @@
 // never a stack and never the object itself. Errors that can carry request
 // content are reported through fixed strings instead — see `mcpErrorResult`.
 
+import { replaceControl } from "./replaceControl";
+
 const MAX_DIAGNOSTIC_LENGTH = 200;
 
 /**
@@ -26,7 +28,7 @@ const MAX_DIAGNOSTIC_LENGTH = 200;
 export function boundedDiagnostic(error: unknown): string {
   if (!(error instanceof Error)) return typeof error;
   const name = error.name === "" ? "Error" : error.name;
-  const cleaned = error.message.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+  const cleaned = replaceControl(error.message, " ").trim();
   const message = cleaned.length > MAX_DIAGNOSTIC_LENGTH
     ? `${cleaned.slice(0, MAX_DIAGNOSTIC_LENGTH)}…`
     : cleaned;

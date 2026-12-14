@@ -1,0 +1,3 @@
+import { TOKEN_SECRET_PREFIX } from "./TOKEN_SECRET_PREFIX";
+
+export const TOKEN_PREFIX_LENGTH = TOKEN_SECRET_PREFIX.length + 8;

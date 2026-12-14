@@ -1,9 +1,20 @@
 // Label management: create, rename, recolour, delete. Usage counts come from
 // the insights read so the user sees what a delete would touch.
+import { createLabel } from "../api/createLabel";
+import { deleteLabel } from "../api/deleteLabel";
+import { getInsights } from "../api/getInsights";
+import { updateLabel } from "../api/updateLabel";
 import { useEffect, useState } from "preact/hooks";
-import * as api from "../api.js";
-import { refreshLabels, suggestLabelColor, useDirectory } from "../lib/directory";
-import { Button, Dialog, EmptyState, Icon, Input, toast, useConfirm } from "../ui";
+import { refreshLabels } from "../lib/directory/refreshLabels";
+import { suggestLabelColor } from "../lib/directory/suggestLabelColor";
+import { useDirectory } from "../lib/directory/useDirectory";
+import { Button } from "../ui/primitives/Button";
+import { Dialog } from "../ui/overlays/Dialog";
+import { EmptyState } from "../ui/primitives/EmptyState";
+import { Icon } from "../ui/icons/Icon";
+import { Input } from "../ui/primitives/Input";
+import { toast } from "../ui/toast/toast";
+import { useConfirm } from "../ui/overlays/useConfirm";
 import { safeErrorMessage } from "./safe-error";
 
 export function LabelsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -16,9 +27,11 @@ export function LabelsDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   useEffect(() => {
     if (!open) return;
     void refreshLabels();
-    api.getInsights().then(
-      (response: { data: { byLabel: { label: { id: number }; open: number }[] } }) =>
-        setUsage(new Map(response.data.byLabel.map((row) => [row.label.id, row.open]))),
+    getInsights().then(
+      (response) => {
+        const { byLabel } = response.data as { byLabel: { label: { id: number }; open: number }[] };
+        setUsage(new Map(byLabel.map((row) => [row.label.id, row.open])));
+      },
       () => undefined,
     );
   }, [open]);
@@ -39,14 +52,24 @@ export function LabelsDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     event.preventDefault();
     const name = newName.trim();
     if (name === "") return;
-    if (await run(() => api.createLabel({ name, color: suggestLabelColor(name) }), `Label “${name}” created`)) setNewName("");
+    if (await run(() => createLabel({ name, color: suggestLabelColor(name) }), `Label “${name}” created`)) setNewName("");
+  };
+
+  const deleteWithConfirm = async (label: { id: number; name: string }): Promise<void> => {
+    const ok = await confirm({
+      title: `Delete label “${label.name}”?`,
+      description: "It will be removed from every item. Each item records the removal in its history.",
+      confirmLabel: "Delete label",
+      destructive: true,
+    });
+    if (ok) await run(() => deleteLabel(label.id), `Label “${label.name}” deleted`);
   };
 
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange} title="Labels" description="Labels group work across the backlog. Changes apply to every item that carries the label." size="md">
         <form class="labels-create" onSubmit={(event) => void create(event)}>
-          <Input placeholder="New label name" aria-label="New label name" maxLength={64} value={newName} onInput={(event) => setNewName((event.currentTarget as HTMLInputElement).value)} />
+          <Input placeholder="New label name" aria-label="New label name" maxLength={64} value={newName} onInput={(event) => setNewName(event.currentTarget.value)} />
           <Button type="submit" icon="plus" disabled={newName.trim() === ""}>Add</Button>
         </form>
         {directory.labels.length === 0 ? (
@@ -62,7 +85,7 @@ export function LabelsDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     class="sr-only"
                     value={label.color}
                     aria-label={`Colour for ${label.name}`}
-                    onChange={(event) => void run(() => api.updateLabel(label.id, { color: (event.currentTarget as HTMLInputElement).value.toUpperCase() }), "Colour updated")}
+                    onChange={(event) => void run(() => updateLabel(label.id, { color: event.currentTarget.value.toUpperCase() }), "Colour updated")}
                   />
                 </label>
                 {editing?.id === label.id ? (
@@ -72,10 +95,10 @@ export function LabelsDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                       event.preventDefault();
                       const name = editing.name.trim();
                       if (name === "" || name === label.name) { setEditing(null); return; }
-                      void run(() => api.updateLabel(label.id, { name }), "Label renamed").then((ok) => { if (ok) setEditing(null); });
+                      void run(() => updateLabel(label.id, { name }), "Label renamed").then((ok) => { if (ok) setEditing(null); });
                     }}
                   >
-                    <Input autoFocus value={editing.name} maxLength={64} aria-label="Label name" onInput={(event) => setEditing({ id: label.id, name: (event.currentTarget as HTMLInputElement).value })} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setEditing(null); } }} />
+                    <Input autoFocus value={editing.name} maxLength={64} aria-label="Label name" onInput={(event) => setEditing({ id: label.id, name: event.currentTarget.value })} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setEditing(null); } }} />
                     <Button type="submit" size="sm">Save</Button>
                   </form>
                 ) : (
@@ -88,15 +111,7 @@ export function LabelsDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                       size="icon-sm"
                       class="labels-delete"
                       aria-label={`Delete ${label.name}`}
-                      onClick={async () => {
-                        const ok = await confirm({
-                          title: `Delete label “${label.name}”?`,
-                          description: "It will be removed from every item. Each item records the removal in its history.",
-                          confirmLabel: "Delete label",
-                          destructive: true,
-                        });
-                        if (ok) await run(() => api.deleteLabel(label.id), `Label “${label.name}” deleted`);
-                      }}
+                      onClick={() => void deleteWithConfirm(label)}
                     >
                       <Icon name="trash" size={14} />
                     </Button>

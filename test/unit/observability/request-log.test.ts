@@ -1,19 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import {
-  MAX_DURATION_MS,
-  MAX_PATHNAME_LENGTH,
-  MAX_REQUEST_ID_LENGTH,
-  createLogger,
-  httpStatusOutcome,
-  normalizeRequestLogRecord,
-} from "../../../src/observability/logger";
-import {
-  createRequestLogContext,
-  createRequestLogObserver,
-  finishRequest,
-  requestIdOf,
-  setRequestParticipant,
-} from "../../../src/observability/request-log";
+import { MAX_DURATION_MS } from "../../../src/observability/logger/MAX_DURATION_MS";
+import { MAX_PATHNAME_LENGTH } from "../../../src/observability/logger/MAX_PATHNAME_LENGTH";
+import { MAX_REQUEST_ID_LENGTH } from "../../../src/observability/logger/MAX_REQUEST_ID_LENGTH";
+import { createLogger } from "../../../src/observability/logger/createLogger";
+import { httpStatusOutcome } from "../../../src/observability/logger/httpStatusOutcome";
+import { normalizeRequestLogRecord } from "../../../src/observability/logger/normalizeRequestLogRecord";
+import { createRequestLogContext } from "../../../src/observability/request-log/createRequestLogContext";
+import { createRequestLogObserver } from "../../../src/observability/request-log/createRequestLogObserver";
+import { finishRequest } from "../../../src/observability/request-log/finishRequest";
+import { requestIdOf } from "../../../src/observability/request-log/requestIdOf";
+import { setRequestParticipant } from "../../../src/observability/request-log/setRequestParticipant";
 
 describe("request observability", () => {
   test("emits one allowlisted JSON line per context", () => {
@@ -44,7 +40,7 @@ describe("request observability", () => {
     });
     const context = createRequestLogContext(new Request("http://127.0.0.1/api/items"), observer.clock);
     finishRequest(observer, context, { transport: "rest", method: "GET", pathname: "/api/items", status: 401 });
-    const record = JSON.parse(lines[0] ?? "{}");
+    const record = JSON.parse(lines[0] ?? "{}") as { outcome: string };
     expect(record.outcome).toBe("UNAUTHENTICATED");
     expect("participantId" in record).toBe(false);
     expect(httpStatusOutcome(500)).toBe("INTERNAL");
@@ -79,7 +75,7 @@ describe("request observability", () => {
     });
     expect(lines).toHaveLength(1);
     expect(lines[0]).not.toContain(sentinel);
-    expect(Object.keys(JSON.parse(lines[0] ?? "{}")).sort()).toEqual([
+    expect(Object.keys(JSON.parse(lines[0] ?? "{}") as Record<string, unknown>).sort()).toEqual([
       "durationMs", "method", "outcome", "participantId", "pathname", "requestId", "status", "transport",
     ]);
   });

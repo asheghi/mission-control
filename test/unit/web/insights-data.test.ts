@@ -1,21 +1,19 @@
 // Unit tests for the Insights dashboard's pure layer
-// (src/web/features/insights/data.ts): response validation, percentage maths,
+// (src/web/features/insights/data/): response validation, percentage maths,
 // chart scaling, date labels, workload ordering, and activity sentences.
 import { describe, expect, test } from "bun:test";
-import {
-  activityText,
-  barWidth,
-  describeActivity,
-  insightsFromResponse,
-  longDate,
-  niceScale,
-  percent,
-  shares,
-  shortDate,
-  summarizeThroughput,
-  workloadRows,
-  type ActivityEntry,
-} from "../../../src/web/features/insights/data";
+import { activityText } from "../../../src/web/features/insights/data/activityText";
+import { barWidth } from "../../../src/web/features/insights/data/barWidth";
+import { describeActivity } from "../../../src/web/features/insights/data/describeActivity";
+import { insightsFromResponse } from "../../../src/web/features/insights/data/insightsFromResponse";
+import { longDate } from "../../../src/web/features/insights/data/longDate";
+import { niceScale } from "../../../src/web/features/insights/data/niceScale";
+import { percent } from "../../../src/web/features/insights/data/percent";
+import { shares } from "../../../src/web/features/insights/data/shares";
+import { shortDate } from "../../../src/web/features/insights/data/shortDate";
+import { summarizeThroughput } from "../../../src/web/features/insights/data/summarizeThroughput";
+import { workloadRows } from "../../../src/web/features/insights/data/workloadRows";
+import type { ActivityEntry } from "../../../src/web/features/insights/data/types";
 
 const totals = {
   total: 10, open: 6, todo: 3, doing: 2, blocked: 1, done: 4,

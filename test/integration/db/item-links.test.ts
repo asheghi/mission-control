@@ -1,16 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { initializeDatabase } from "../../../src/db/database";
-import {
-  createItemLink,
-  deleteItemLink,
-  isDependencyReachable,
-  listItemLinks,
-} from "../../../src/db/repositories/item-links";
-import { createItem } from "../../../src/db/repositories/items";
-import { createParticipant } from "../../../src/db/repositories/participants";
-import { ConflictError, ValidationError } from "../../../src/domain/errors";
-import { withTempDataDir } from "../../helpers/temp-dir";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
+import { createItemLink } from "../../../src/db/repositories/item-links/createItemLink";
+import { deleteItemLink } from "../../../src/db/repositories/item-links/deleteItemLink";
+import { isDependencyReachable } from "../../../src/db/repositories/item-links/isDependencyReachable";
+import { listItemLinks } from "../../../src/db/repositories/item-links/listItemLinks";
+import { createItem } from "../../../src/db/repositories/items/createItem";
+import { createParticipant } from "../../../src/db/repositories/participants/createParticipant";
+import { ConflictError } from "../../../src/domain/errors/ConflictError";
+import { ValidationError } from "../../../src/domain/errors/ValidationError";
+import { withTempDataDir } from "../../helpers/withTempDataDir";
 
 function withFixture(run: (db: Database, actorId: number, ids: number[]) => void): void {
   withTempDataDir((dir) => {

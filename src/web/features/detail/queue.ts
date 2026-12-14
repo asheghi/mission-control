@@ -52,7 +52,7 @@ interface Waiter<T> {
    * Settle this waiter. `error` is null when the value was performed
    * successfully or superseded by a newer value in the same burst.
    */
-  readonly settle: (error: unknown | null) => void;
+  readonly settle: (error: unknown) => void;
 }
 
 /**
@@ -92,10 +92,6 @@ export function createSettledBurstQueue<T>(perform: (value: T) => Promise<void>)
   let trailing: Waiter<T> | null = null;
   let draining = false;
 
-  const settleAll = (waiters: readonly Waiter<T>[], error: unknown | null): void => {
-    for (const waiter of waiters) waiter.settle(error);
-  };
-
   /**
    * Perform the head waiter of each burst. Waiters after the head in the same
    * burst were superseded the moment the trailing slot took a newer value, so
@@ -121,9 +117,8 @@ export function createSettledBurstQueue<T>(perform: (value: T) => Promise<void>)
     draining = true;
     // Clear the busy flag as the drain's *last* act, so a caller that awaits its
     // own `schedule` (the delete flush does) observes an idle queue afterwards.
-    let burst: Promise<void>;
     const clear = (): void => { draining = false; };
-    burst = runBursts(head).then(clear, clear);
+    const burst = runBursts(head).then(clear, clear);
     burst.catch(() => undefined);
   };
 

@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import {
-  ancestorChain,
-  buildActivity,
-  canEditComment,
-  childProgress,
-  describeHistory,
-  formatCalendarDay,
-  historySentence,
-} from "../../../src/web/features/detail/activity";
+import { ancestorChain } from "../../../src/web/features/detail/activity/ancestorChain";
+import { buildActivity } from "../../../src/web/features/detail/activity/buildActivity";
+import { canEditComment } from "../../../src/web/features/detail/activity/canEditComment";
+import { childProgress } from "../../../src/web/features/detail/activity/childProgress";
+import { describeHistory } from "../../../src/web/features/detail/activity/describeHistory";
+import { formatCalendarDay } from "../../../src/web/features/detail/activity/formatCalendarDay";
+import { historySentence } from "../../../src/web/features/detail/activity/historySentence";
 import type { DetailComment, DetailHistoryEntry } from "../../../src/web/features/detail/types";
 
 function entry(field: string, oldValue: string | null, newValue: string | null, overrides: Partial<DetailHistoryEntry> = {}): DetailHistoryEntry {

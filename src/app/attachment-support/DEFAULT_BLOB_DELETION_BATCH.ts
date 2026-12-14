@@ -1,0 +1,1 @@
+export const DEFAULT_BLOB_DELETION_BATCH = 50;

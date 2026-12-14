@@ -4,17 +4,16 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  configFromFlags,
-  defaultBlobDirectory,
-  readStorageConfig,
-  resolveBlobStore,
-  sameBlobLocation,
-  storageConfigPath,
-  validateStorageConfig,
-  writeStorageConfig,
-} from "../../../src/storage/config";
-import { FilesystemBlobStore } from "../../../src/storage/fs";
+import { configFromFlags } from "../../../src/storage/config/configFromFlags";
+import { defaultBlobDirectory } from "../../../src/storage/config/defaultBlobDirectory";
+import { readStorageConfig } from "../../../src/storage/config/readStorageConfig";
+import { resolveBlobStore } from "../../../src/storage/config/resolveBlobStore";
+import { sameBlobLocation } from "../../../src/storage/config/sameBlobLocation";
+import { storageConfigPath } from "../../../src/storage/config/storageConfigPath";
+import { validateStorageConfig } from "../../../src/storage/config/validateStorageConfig";
+import { writeStorageConfig } from "../../../src/storage/config/writeStorageConfig";
+import { asFilesystemStore } from "../../helpers/asFilesystemStore";
+import { FilesystemBlobStore } from "../../../src/storage/fs/FilesystemBlobStore";
 import { S3BlobStore } from "../../../src/storage/s3";
 
 function withDir<T>(fn: (dir: string) => T): T {
@@ -35,7 +34,7 @@ describe("storage configuration file", () => {
       expect(resolved.store).toBeInstanceOf(FilesystemBlobStore);
       // Beside the database, never beside the working directory: the production
       // board runs from a compiled binary under systemd.
-      expect((resolved.store as FilesystemBlobStore).directory).toBe(defaultBlobDirectory(dir));
+      expect(asFilesystemStore(resolved.store).directory).toBe(defaultBlobDirectory(dir));
     });
   });
 
@@ -50,7 +49,7 @@ describe("storage configuration file", () => {
   test("a relative directory resolves against the data directory", () => {
     withDir((dir) => {
       const resolved = resolveBlobStore({ dataDir: dir, config: { backend: "fs", directory: "media" } });
-      const store = resolved.store as FilesystemBlobStore;
+      const store = asFilesystemStore(resolved.store);
       expect(store.directory).toBe(join(dir, "media"));
       expect(store.directory.startsWith(dir)).toBe(true);
     });
@@ -60,7 +59,7 @@ describe("storage configuration file", () => {
     withDir((dir) => {
       const absolute = join(dir, "elsewhere");
       const resolved = resolveBlobStore({ dataDir: dir, config: { backend: "fs", directory: absolute } });
-      expect((resolved.store as FilesystemBlobStore).directory).toBe(absolute);
+      expect(asFilesystemStore(resolved.store).directory).toBe(absolute);
     });
   });
 

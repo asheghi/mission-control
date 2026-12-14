@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FilesystemBlobStore } from "../../src/storage/fs";
+import { FilesystemBlobStore } from "../../src/storage/fs/FilesystemBlobStore";
 import { S3BlobStore } from "../../src/storage/s3";
 import { BlobStoreError, type BlobStore } from "../../src/storage/types";
 
@@ -21,27 +21,30 @@ interface Backend {
 const BACKENDS: readonly Backend[] = [
   {
     name: "filesystem",
-    async create() {
+    create() {
       const dir = mkdtempSync(join(tmpdir(), "wb-blob-"));
-      return {
+      return Promise.resolve({
         store: new FilesystemBlobStore({ directory: dir }),
-        cleanup: async () => rmSync(dir, { recursive: true, force: true }),
-      };
+        cleanup: () => {
+          rmSync(dir, { recursive: true, force: true });
+          return Promise.resolve();
+        },
+      });
     },
   },
   {
     name: "s3",
-    async create() {
+    create() {
       // A live S3 endpoint is deliberately not required: the suite skips when
       // one is absent, and the backend's own error handling is covered by the
       // unreachable-endpoint test below.
       const endpoint = process.env["WORKBOARD_TEST_S3_ENDPOINT"];
-      if (endpoint === undefined || endpoint === "") return null;
+      if (endpoint === undefined || endpoint === "") return Promise.resolve(null);
       const bucket = process.env["WORKBOARD_TEST_S3_BUCKET"] ?? "workboard-test";
-      return {
+      return Promise.resolve({
         store: new S3BlobStore({ bucket, endpoint, prefix: `test-${crypto.randomUUID().slice(0, 8)}` }),
-        cleanup: async () => {},
-      };
+        cleanup: () => Promise.resolve(),
+      });
     },
   },
 ];
@@ -57,7 +60,7 @@ const s3Unavailable = S3_ENDPOINT === "" ? "set WORKBOARD_TEST_S3_ENDPOINT to ru
 for (const backend of BACKENDS) {
   const skip = backend.name === "s3" ? s3Unavailable : null;
   describe(`BlobStore conformance: ${backend.name}${skip === null ? "" : " (skipped)"}`, () => {
-    const register = skip === null ? test : test.skip;
+    const register = skip === null ? test : (name: string, fn: () => Promise<void>) => test.skip(name, fn);
     register("stores and returns bytes unchanged", async () => {
       const fixture = await backend.create();
       if (fixture === null) return;

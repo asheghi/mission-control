@@ -1,38 +1,28 @@
-import type { ComponentChildren } from "preact";
-import { useRef, useState } from "preact/hooks";
-import {
-  AssigneeLabel,
-  AssigneePicker,
-  DueBadge,
-  DueDatePicker,
-  EstimatePicker,
-  Icon,
-  LabelBadge,
-  LabelPicker,
-  PRIORITY_LABELS,
-  PriorityIcon,
-  PriorityPicker,
-  PropertyTrigger,
-  STATUS_LABELS,
-  StatusIcon,
-  StatusPicker,
-  TypeIcon,
-  TypePicker,
-  cn,
-} from "../../ui";
-import type { LabelSummary } from "../../lib/types";
-import { taskTypeAllowed } from "./helpers";
-import { ROSTER_UNAVAILABLE_NOTE, TimeAgo, typeLabel } from "./components";
+import { useState } from "preact/hooks";
+import { AssigneeLabel } from "../../ui/work/AssigneeLabel";
+import { AssigneePicker } from "../../ui/work/AssigneePicker";
+import { DueBadge } from "../../ui/work/DueBadge";
+import { DueDatePicker } from "../../ui/work/DueDatePicker";
+import { EstimatePicker } from "../../ui/work/EstimatePicker";
+import { Icon } from "../../ui/icons/Icon";
+import { PRIORITY_LABELS } from "../../ui/work/priorityLabels";
+import { PriorityIcon } from "../../ui/work/PriorityIcon";
+import { PriorityPicker } from "../../ui/work/PriorityPicker";
+import { PropertyTrigger } from "../../ui/work/PropertyTrigger";
+import { STATUS_LABELS } from "../../ui/work/statusLabels";
+import { StatusIcon } from "../../ui/work/StatusIcon";
+import { StatusPicker } from "../../ui/work/StatusPicker";
+import { TypeIcon } from "../../ui/work/TypeIcon";
+import { TypePicker } from "../../ui/work/TypePicker";
+import { cn } from "../../ui/primitives/cn";
+import { taskTypeAllowed } from "./helpers/taskTypeAllowed";
+import { ROSTER_UNAVAILABLE_NOTE } from "./components/ROSTER_UNAVAILABLE_NOTE";
+import { TimeAgo } from "./components/TimeAgo";
+import { typeLabel } from "./components/typeLabel";
 import type { DetailState } from "./types";
-
-function Row({ label, children, id }: { label: string; children: ComponentChildren; id?: string }) {
-  return (
-    <div class="dv-prop" id={id}>
-      <dt class="dv-prop-label">{label}</dt>
-      <dd class="dv-prop-value">{children}</dd>
-    </div>
-  );
-}
+import { LabelsRow } from "./properties/LabelsRow";
+import { ParentRow } from "./properties/ParentRow";
+import { PropertyRow } from "./properties/PropertyRow";
 
 /**
  * The Properties card: every field of the item as a label → picker row, then
@@ -44,17 +34,12 @@ function Row({ label, children, id }: { label: string; children: ComponentChildr
  */
 export function Properties({ detail, onChangeParent }: { detail: DetailState; onChangeParent: (trigger: HTMLElement | null) => void }) {
   const [expanded, setExpanded] = useState(false);
-  const parentButton = useRef<HTMLButtonElement>(null);
   const item = detail.item;
   if (item === null) return null;
   const busy = detail.deleting;
   const assigneeKnown = item.assignee === null || detail.participants.some((person) => person.id === item.assignee?.id);
   const taskAllowed = taskTypeAllowed(item.parentId);
   const creator = detail.history.find((entry) => entry.field === "created")?.actorName;
-  const labelFor = (name: string, index: number): LabelSummary =>
-    detail.labels.find((label) => label.name === name)
-      ?? item.labels.find((label) => label.name === name)
-      ?? { id: -1 - index, name, color: "var(--muted-foreground)" };
 
   return (
     <section class={cn("dv-card dv-props", expanded && "is-expanded")} aria-labelledby="dv-props-heading" aria-busy={detail.fieldsBusy}>
@@ -73,13 +58,13 @@ export function Properties({ detail, onChangeParent }: { detail: DetailState; on
         {item.dueDate === null ? null : <DueBadge date={item.dueDate} done={item.status === "done"} />}
       </div>
       <dl id="dv-props-body" class="dv-props-body">
-        <Row label="Status">
+        <PropertyRow label="Status">
           <StatusPicker value={item.status} onChange={(status) => detail.patchField({ status })} disabled={busy} />
-        </Row>
-        <Row label="Priority">
+        </PropertyRow>
+        <PropertyRow label="Priority">
           <PriorityPicker value={item.priority} onChange={(priority) => detail.patchField({ priority })} disabled={busy} />
-        </Row>
-        <Row label="Type">
+        </PropertyRow>
+        <PropertyRow label="Type">
           <TypePicker value={item.type} allowTask={taskAllowed} onChange={(type) => {
             // Guard the server's own invariant: a Task with no parent is a 400.
             if (type !== "task" || taskAllowed) detail.patchField({ type });
@@ -89,8 +74,8 @@ export function Properties({ detail, onChangeParent }: { detail: DetailState; on
               <span>{typeLabel(item.type)}</span>
             </PropertyTrigger>
           )} />
-        </Row>
-        <Row label="Assignee">
+        </PropertyRow>
+        <PropertyRow label="Assignee">
           {assigneeKnown ? (
             <AssigneePicker value={item.assignee?.id ?? null} onChange={(assigneeId) => detail.patchField({ assigneeId })} disabled={busy}
               trigger={(props) => (
@@ -105,21 +90,9 @@ export function Properties({ detail, onChangeParent }: { detail: DetailState; on
               <AssigneeLabel assignee={item.assignee} />
             </span>
           )}
-        </Row>
-        <Row label="Labels">
-          <div class="dv-labels" aria-busy={detail.labelsBusy}>
-            {detail.selectedLabelNames.map((name, index) => (
-              <LabelBadge key={name} label={labelFor(name, index)} onRemove={() => detail.removeLabel(name)} />
-            ))}
-            <LabelPicker value={detail.selectedLabelNames} onChange={(names) => detail.setLabelNames(names)} trigger={(props) => (
-              <PropertyTrigger triggerProps={props} label="Edit labels" class={cn("dv-label-add", detail.selectedLabelNames.length > 0 && "is-icon")}>
-                <Icon name={detail.selectedLabelNames.length === 0 ? "tag" : "plus"} size={14} />
-                {detail.selectedLabelNames.length === 0 ? <span class="muted">Add label</span> : null}
-              </PropertyTrigger>
-            )} />
-          </div>
-        </Row>
-        <Row label="Due date">
+        </PropertyRow>
+        <LabelsRow detail={detail} item={item} />
+        <PropertyRow label="Due date">
           <DueDatePicker value={item.dueDate} onChange={(dueDate) => detail.patchField({ dueDate })} disabled={busy}
             trigger={(props) => (
               <PropertyTrigger triggerProps={props} label={item.dueDate === null ? "Set due date" : `Due ${item.dueDate}`}>
@@ -128,40 +101,11 @@ export function Properties({ detail, onChangeParent }: { detail: DetailState; on
                   : <DueBadge date={item.dueDate} done={item.status === "done"} />}
               </PropertyTrigger>
             )} />
-        </Row>
-        <Row label="Estimate">
+        </PropertyRow>
+        <PropertyRow label="Estimate">
           <EstimatePicker value={item.estimate} onChange={(estimate) => detail.patchField({ estimate })} disabled={busy} />
-        </Row>
-        <Row label="Parent">
-          <div class="dv-parent">
-            {detail.parent === null ? (
-              <button ref={parentButton} type="button" class="property-trigger property-trigger-ghost" disabled={busy || detail.relationshipsBusy}
-                onClick={() => onChangeParent(parentButton.current)}>
-                <Icon name="cornerDownRight" size={14} class="muted" /><span class="muted">Set parent</span>
-              </button>
-            ) : (
-              <>
-                <a class="dv-parent-link" href={`#/item/${detail.parent.id}`} title={detail.parent.title}>
-                  <TypeIcon type={detail.parent.type} size={14} />
-                  <span class="dv-id">#{detail.parent.id}</span>
-                  <span class="dv-parent-title">{detail.parent.title}</span>
-                </a>
-                <span class="dv-parent-actions">
-                  <button ref={parentButton} type="button" class="dv-icon-btn" aria-label="Change parent" title="Change parent"
-                    disabled={busy || detail.relationshipsBusy} onClick={() => onChangeParent(parentButton.current)}>
-                    <Icon name="pencil" size={13} />
-                  </button>
-                  {item.type === "task" ? null : (
-                    <button type="button" class="dv-icon-btn" aria-label="Remove parent" title="Remove parent"
-                      disabled={busy || detail.relationshipsBusy} onClick={() => void detail.setParent(null)}>
-                      <Icon name="x" size={14} />
-                    </button>
-                  )}
-                </span>
-              </>
-            )}
-          </div>
-        </Row>
+        </PropertyRow>
+        <ParentRow detail={detail} item={item} busy={busy} onChangeParent={onChangeParent} />
         <div class="dv-prop dv-prop-meta dv-meta-first">
           <dt class="dv-prop-label">Created</dt>
           <dd class="dv-prop-value"><TimeAgo iso={item.createdAt} />{creator === undefined ? null : <> by {creator}</>}</dd>

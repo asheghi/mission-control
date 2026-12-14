@@ -1,22 +1,30 @@
 import type { Database } from "bun:sqlite";
-import { ConflictError, NotFoundError, PayloadTooLargeError, ValidationError } from "../domain/errors";
+import { ConflictError } from "../domain/errors/ConflictError";
+import { NotFoundError } from "../domain/errors/NotFoundError";
+import { PayloadTooLargeError } from "../domain/errors/PayloadTooLargeError";
+import { ValidationError } from "../domain/errors/ValidationError";
 import type { Actor, Clock } from "../domain/types";
-import {
-  assertMediaTypeMatches,
-  generateStorageKey,
-  maxBytesFor,
-  sanitizeFilename,
-  type AttachmentMediaType,
-} from "../domain/attachments";
-import { commitAttachment, createPendingAttachment, deletePendingAttachment, getAttachmentById } from "../db/repositories/attachments";
-import { getCommentById } from "../db/repositories/comments";
-import { getItemById } from "../db/repositories/items";
-import { toAttachmentDto, type AttachmentDto } from "./dto";
-import { attachmentTargetSchema, cancelUpload, discardBlob, type UploadAttachmentInput } from "./attachment-support";
-import { parseInput } from "../domain/validation";
+import { assertMediaTypeMatches } from "../domain/attachments/assertMediaTypeMatches";
+import { generateStorageKey } from "../domain/attachments/generateStorageKey";
+import { maxBytesFor } from "../domain/attachments/maxBytesFor";
+import { sanitizeFilename } from "../domain/attachments/sanitizeFilename";
+import type { AttachmentMediaType } from "../domain/attachments";
+import { commitAttachment } from "../db/repositories/attachments/commitAttachment";
+import { createPendingAttachment } from "../db/repositories/attachments/createPendingAttachment";
+import { deletePendingAttachment } from "../db/repositories/attachments/deletePendingAttachment";
+import { getAttachmentById } from "../db/repositories/attachments/getAttachmentById";
+import { getCommentById } from "../db/repositories/comments/getCommentById";
+import { getItemById } from "../db/repositories/items/getItemById";
+import { toAttachmentDto } from "./dto/toAttachmentDto";
+import type { AttachmentDto } from "./dto/types";
+import { attachmentTargetSchema } from "./attachment-support/attachmentTargetSchema";
+import { cancelUpload } from "./attachment-support/cancelUpload";
+import { discardBlob } from "./attachment-support/discardBlob";
+import type { UploadAttachmentInput } from "./attachment-support/types";
+import { parseInput } from "../domain/validation/parseInput";
 import type { BlobStore } from "../storage/types";
 import type { EventPublisher } from "./events";
-import { mapBlobError } from "./attachment-reads";
+import { mapBlobError } from "./attachment-reads/mapBlobError";
 
 export interface AttachmentUploadDependencies {
   readonly db: Database;

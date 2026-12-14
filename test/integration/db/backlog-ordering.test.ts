@@ -1,17 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { initializeDatabase } from "../../../src/db/database";
-import {
-  createItem,
-  listBacklogItems,
-  listBacklogSiblingIds,
-  moveItemInBacklog,
-  updateItem,
-} from "../../../src/db/repositories/items";
-import { createParticipant } from "../../../src/db/repositories/participants";
-import { ValidationError } from "../../../src/domain/errors";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
+import { createItem } from "../../../src/db/repositories/items/createItem";
+import { listBacklogItems } from "../../../src/db/repositories/items/listBacklogItems";
+import { listBacklogSiblingIds } from "../../../src/db/repositories/items/listBacklogSiblingIds";
+import { moveItemInBacklog } from "../../../src/db/repositories/items/moveItemInBacklog";
+import { updateItem } from "../../../src/db/repositories/items/updateItem";
+import { createParticipant } from "../../../src/db/repositories/participants/createParticipant";
+import { ValidationError } from "../../../src/domain/errors/ValidationError";
 import type { WorkItemType, WorkStatus } from "../../../src/domain/types";
-import { withTempDataDir } from "../../helpers/temp-dir";
+import { inTransaction } from "../../helpers/inTransaction";
+import { withTempDataDir } from "../../helpers/withTempDataDir";
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -70,10 +69,10 @@ describe("backlog ordering repository", () => {
       const b = add(db, actorId, "B");
       const c = add(db, actorId, "C");
 
-      db.transaction(() => moveItemInBacklog(db, { itemId: c, parentId: null, beforeId: a }))();
+      inTransaction(db, () => moveItemInBacklog(db, { itemId: c, parentId: null, beforeId: a }));
       expect(listBacklogSiblingIds(db, null)).toEqual([c, a, b]);
 
-      db.transaction(() => moveItemInBacklog(db, { itemId: c, parentId: null, beforeId: null }))();
+      inTransaction(db, () => moveItemInBacklog(db, { itemId: c, parentId: null, beforeId: null }));
       expect(listBacklogSiblingIds(db, null)).toEqual([a, b, c]);
       expect(listBacklogItems(db).map((item) => item.backlog_position)).toEqual([0, 1, 2]);
     });
@@ -87,19 +86,19 @@ describe("backlog ordering repository", () => {
       const moving = add(db, actorId, "Moving", firstParent);
       const destination = add(db, actorId, "Destination", secondParent);
 
-      const result = db.transaction(() => moveItemInBacklog(db, {
+      const result = inTransaction(db, () => moveItemInBacklog(db, {
         itemId: moving,
         parentId: secondParent,
         beforeId: destination,
-      }))();
+      }));
       expect(result).toEqual({ itemId: moving, parentId: secondParent, backlogPosition: 0 });
       expect(listBacklogSiblingIds(db, firstParent)).toEqual([first]);
       expect(listBacklogSiblingIds(db, secondParent)).toEqual([moving, destination]);
-      expect(() => db.transaction(() => moveItemInBacklog(db, {
+      expect(() => inTransaction(db, () => moveItemInBacklog(db, {
         itemId: moving,
         parentId: secondParent,
         beforeId: first,
-      }))()).toThrow(ValidationError);
+      }))).toThrow(ValidationError);
     });
   });
 });

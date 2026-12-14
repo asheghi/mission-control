@@ -22,10 +22,15 @@
 //
 // SECURITY — same contract as scripts/dev.ts: the printed link carries a live
 // bearer token in the URL fragment. Treat it as a secret.
-import { findRunningServePid, findRunningServeInfo } from "../src/maintenance/serve-lock";
-import { bootstrapBoard, parseOptions, printLoginBlock, runForeground } from "./dev-common";
+import { findRunningServePid } from "../src/maintenance/serve-lock/findRunningServePid";
+import { findRunningServeInfo } from "../src/maintenance/serve-lock/findRunningServeInfo";
+import { bootstrapBoard } from "./dev-common/bootstrapBoard";
+import { parseOptions } from "./dev-common/parseOptions";
+import { printLoginBlock } from "./dev-common/printLoginBlock";
+import { runForeground } from "./dev-common/runForeground";
 
-import { healthEndpointResponds, tokenAcceptedOnOrigin } from "./dev-probe";
+import { healthEndpointResponds } from "./dev-probe/healthEndpointResponds";
+import { tokenAcceptedOnOrigin } from "./dev-probe/tokenAcceptedOnOrigin";
 
 function fail(message: string): never {
   console.error(`dev-link: ${message}`);

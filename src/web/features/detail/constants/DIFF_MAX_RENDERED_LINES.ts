@@ -1,0 +1,1 @@
+export const DIFF_MAX_RENDERED_LINES = 400;

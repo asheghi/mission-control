@@ -41,7 +41,7 @@ function createSpikeToolServer(): McpServer {
       description: "Echo a message back to the caller.",
       inputSchema: { message: z.string() },
     },
-    async ({ message }) => ({ content: [{ type: "text", text: message }] }),
+    ({ message }) => Promise.resolve({ content: [{ type: "text", text: message }] }),
   );
   return server;
 }
@@ -71,7 +71,7 @@ function createSpikeFetch(state: SpikeState): (request: Request) => Promise<Resp
       typeof parsed === "object" &&
       parsed !== null &&
       "method" in parsed &&
-      (parsed as { method: unknown }).method === "initialize"
+      parsed.method === "initialize"
     ) {
       const offered = (parsed as { params?: { protocolVersion?: unknown } }).params?.protocolVersion;
       if (typeof offered === "string") state.initializeProtocolVersions.push(offered);
@@ -197,7 +197,7 @@ describe("mcp compatibility spike", () => {
           expect(response.sessionIdHeader).toBeNull();
         }
       } finally {
-        server.stop(true);
+        void server.stop(true);
       }
     },
     20_000,

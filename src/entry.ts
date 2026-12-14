@@ -1,4 +1,4 @@
-import { runCli } from "./cli";
+import { runCli } from "./cli/runCli";
 
 const isDirectRun = import.meta.main;
 if (isDirectRun) {

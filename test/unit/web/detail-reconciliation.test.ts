@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { reconcileItem } from "../../../src/web/features/detail/reconciliation";
+import { reconcileItem } from "../../../src/web/features/detail/reconciliation/reconcileItem";
 import type { FieldName, FieldValue } from "../../../src/web/features/detail/reconciliation";
 import type { DetailItem, DetailParticipant } from "../../../src/web/features/detail/types";
 

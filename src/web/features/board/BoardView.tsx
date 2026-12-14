@@ -1,27 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useMemo, useRef, useState } from "preact/hooks";
 import type { WorkStatus } from "../../../domain/types";
-import { openCreateItem } from "../../lib/bus";
-import { useDirectory } from "../../lib/directory";
-import { Button, Icon, StatusIcon, cn, toast } from "../../ui";
-import { StatusColumn } from "./components";
-import {
-  AssigneeFilterMenu,
-  EMPTY_FILTERS,
-  LabelFilterMenu,
-  TypeFilterMenu,
-  filterBoardItems,
-  filtersActive,
-} from "./filters";
-import type { BoardFilters } from "./filters";
-import { useBoard } from "./hooks";
-import { BOARD_COLUMN_LABELS, BOARD_STATUSES } from "./types";
+import { openCreateItem } from "../../lib/bus/openCreateItem";
+import { useDirectory } from "../../lib/directory/useDirectory";
+import { Button } from "../../ui/primitives/Button";
+import { Icon } from "../../ui/icons/Icon";
+import { toast } from "../../ui/toast/toast";
+import { BoardToolbar } from "./BoardToolbar";
+import { BOARD_STATUSES } from "./boardStatuses";
+import { StatusColumn } from "./components/StatusColumn";
+import { EMPTY_FILTERS } from "./filters/EMPTY_FILTERS";
+import { filterBoardItems } from "./filters/filterBoardItems";
+import { filtersActive } from "./filters/filtersActive";
+import type { BoardFilters } from "./filters/types";
+import { useBoard } from "./hooks/useBoard";
+import { StatusSwitcher } from "./StatusSwitcher";
 import type { BoardFocusTarget, BoardItem, BoardItemPatch, BoardViewProps } from "./types";
+import { useBoardFocus } from "./useBoardFocus";
 
 export function BoardView(props: BoardViewProps) {
   const board = useBoard(props);
   const directory = useDirectory();
   const boardRef = useRef<HTMLDivElement>(null);
-  const acknowledgedFocusSequenceRef = useRef(0);
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<WorkStatus | null>(null);
   const [mobileStatus, setMobileStatus] = useState<WorkStatus>(BOARD_STATUSES[0]);
@@ -48,30 +47,7 @@ export function BoardView(props: BoardViewProps) {
     });
   }, [board.updateItem]);
 
-  useEffect(() => {
-    const request = board.focusRequest;
-    if (request === null || request.sequence === acknowledgedFocusSequenceRef.current) return;
-
-    const item = board.items.find((candidate) => candidate.id === request.id);
-    if (item === undefined) return;
-    if (window.innerWidth <= 640) {
-      if (mobileStatus !== request.status) {
-        setMobileStatus(request.status);
-        return;
-      }
-      if (item.status !== request.status) return;
-    }
-
-    const control = boardRef.current?.querySelector<HTMLElement>(
-      `[data-id="${request.id}"] [data-focus-target="${request.target}"]`,
-    );
-    if (control === null || control === undefined) return;
-
-    if (request.force || document.activeElement !== control) control.focus();
-    // Acknowledge each optimistic/final request locally. Later item refreshes retain
-    // the request in state but cannot take focus again after it has been consumed.
-    acknowledgedFocusSequenceRef.current = request.sequence;
-  }, [board.focusRequest, board.items, mobileStatus]);
+  useBoardFocus(boardRef, board.focusRequest, board.items, mobileStatus, setMobileStatus);
 
   const displayedDraggingId = draggingId !== null && board.items.some((item) => item.id === draggingId)
     ? draggingId
@@ -96,31 +72,7 @@ export function BoardView(props: BoardViewProps) {
         </div>
       </div>
 
-      <div class="page-toolbar bd-toolbar" role="search" aria-label="Filter the board">
-        <label class="bd-search">
-          <Icon name="search" size={14} />
-          <span class="sr-only">Search cards</span>
-          <input
-            type="search"
-            placeholder="Filter cards…"
-            value={filters.query}
-            autoComplete="off"
-            onInput={(event) => setFilter("query", event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && filters.query !== "") {
-                event.preventDefault();
-                setFilter("query", "");
-              }
-            }}
-          />
-        </label>
-        <AssigneeFilterMenu value={filters.assignee} directory={directory} onChange={(value) => setFilter("assignee", value)} />
-        <TypeFilterMenu value={filters.type} onChange={(value) => setFilter("type", value)} />
-        <LabelFilterMenu value={filters.label} directory={directory} onChange={(value) => setFilter("label", value)} />
-        {filtering ? (
-          <Button variant="ghost" size="sm" icon="x" onClick={() => setFilters(EMPTY_FILTERS)}>Clear</Button>
-        ) : null}
-      </div>
+      <BoardToolbar filters={filters} filtering={filtering} onFilter={setFilter} onReset={setFilters} />
 
       <div class="page-body bd-body">
         <div class="board-status sr-only" role="status" aria-live="polite" aria-atomic="true">{boardStatus}</div>
@@ -133,25 +85,7 @@ export function BoardView(props: BoardViewProps) {
           </div>
         ) : null}
 
-        <div class="board-status-switcher bd-switcher" role="group" aria-label="Show work by status">
-          {BOARD_STATUSES.map((status) => {
-            const count = visibleItems.filter((item) => item.status === status).length;
-            return (
-              <button
-                type="button"
-                class={cn("board-status-button bd-switch", mobileStatus === status && "is-active")}
-                data-status={status}
-                aria-pressed={mobileStatus === status}
-                onClick={() => setMobileStatus(status)}
-                key={status}
-              >
-                {BOARD_COLUMN_LABELS[status]}
-                <StatusIcon status={status} size={12} />
-                <span class="count" aria-label={`${count} items`}>{count}</span>
-              </button>
-            );
-          })}
-        </div>
+        <StatusSwitcher items={visibleItems} active={mobileStatus} onSelect={setMobileStatus} />
 
         <div class="board bd-board" ref={boardRef} aria-busy={board.loading} data-mobile-status={mobileStatus}>
           {BOARD_STATUSES.map((status) => (

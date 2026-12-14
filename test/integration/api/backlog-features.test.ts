@@ -5,12 +5,15 @@ import type { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initializeDatabase } from "../../../src/db/database";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
 import { WorkboardService } from "../../../src/app/workboard";
 import { WorkboardEventBroker, type WorkboardEvent } from "../../../src/app/events";
-import { authenticate, issueToken } from "../../../src/auth/service";
-import { createApiHandler } from "../../../src/api/app";
+import { authenticate } from "../../../src/auth/service/authenticate";
+import { issueToken } from "../../../src/auth/service/issueToken";
+import { createApiHandler } from "../../../src/api/app/createApiHandler";
 import type { Actor, Clock } from "../../../src/domain/types";
+import type { ApiEnvelope } from "../../helpers/api/ApiEnvelope";
+import { readEnvelope } from "../../helpers/api/readEnvelope";
 
 /** Starts on Wednesday 2026-03-11 and advances one second per read. */
 function advancingClock(): Clock {
@@ -26,7 +29,7 @@ interface Fixture {
   readonly events: WorkboardEvent[];
   readonly alice: Actor;
   readonly bot: Actor;
-  call(token: "alice" | "bot", method: string, path: string, body?: unknown): Promise<{ status: number; json: any }>;
+  readonly call: (token: "alice" | "bot", method: string, path: string, body?: unknown) => Promise<{ status: number; json: ApiEnvelope }>;
 }
 
 async function withApi(fn: (fixture: Fixture) => Promise<void>): Promise<void> {
@@ -64,7 +67,7 @@ async function withApi(fn: (fixture: Fixture) => Promise<void>): Promise<void> {
       events,
       alice: { participantId: aliceP.id, name: "alice", kind: "human" },
       bot: { participantId: botP.id, name: "bot", kind: "agent" },
-      async call(who, method, path, body) {
+      call: async (who, method, path, body) => {
         const response = await fetch(`${url}${path}`, {
           method,
           headers: {
@@ -73,19 +76,19 @@ async function withApi(fn: (fixture: Fixture) => Promise<void>): Promise<void> {
           },
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
         });
-        return { status: response.status, json: await response.json() };
+        return { status: response.status, json: await readEnvelope(response) };
       },
     });
   } finally {
     unsubscribe();
-    server.stop(true);
+    void server.stop(true);
     db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
 /** Let the broker's microtask delivery run. */
-const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 
 describe("due dates and estimates", () => {
   test("create, update, clear, and record history", async () => {
@@ -100,7 +103,7 @@ describe("due dates and estimates", () => {
       expect(moved.json.data.changedFields).toEqual(["dueDate", "estimate"]);
       expect(moved.json.data.item.dueDate).toBe("2026-04-01");
       expect(moved.json.data.item.estimate).toBeNull();
-      const history = moved.json.data.history.map((entry: any) => [entry.field, entry.oldValue, entry.newValue]);
+      const history = moved.json.data.history.map((entry) => [entry.field, entry.oldValue, entry.newValue]);
       expect(history).toContainEqual(["dueDate", "2026-03-20", "2026-04-01"]);
       expect(history).toContainEqual(["estimate", "5", null]);
 
@@ -126,7 +129,7 @@ describe("due dates and estimates", () => {
       await call("alice", "POST", "/api/items", { title: "future", dueDate: "2026-05-01" });
       await call("alice", "POST", "/api/items", { title: "undated" });
       const listed = await call("alice", "GET", "/api/items?dueBefore=2026-03-11");
-      expect(listed.json.data.map((item: any) => item.id)).toEqual([late]);
+      expect(listed.json.data.map((item) => item.id)).toEqual([late]);
       expect((await call("alice", "GET", "/api/items?dueBefore=nope")).status).toBe(400);
     });
   });
@@ -146,7 +149,7 @@ describe("bulk update", () => {
         patch: { status: "doing", priority: 0, addLabels: ["ui"], removeLabels: ["api"], dueDate: "2026-03-30" },
       });
       expect(result.status).toBe(200);
-      expect(result.json.data.updated.map((entry: any) => entry.id)).toEqual([a, b]);
+      expect(result.json.data.updated.map((entry) => entry.id)).toEqual([a, b]);
 
       const itemA = (await call("alice", "GET", `/api/items/${a}`)).json.data.item;
       const itemB = (await call("alice", "GET", `/api/items/${b}`)).json.data.item;
@@ -154,7 +157,7 @@ describe("bulk update", () => {
         expect(item.status).toBe("doing");
         expect(item.priority).toBe(0);
         expect(item.dueDate).toBe("2026-03-30");
-        expect(item.labels.map((label: any) => label.name)).toEqual(["ui"]);
+        expect(item.labels.map((label) => label.name)).toEqual(["ui"]);
       }
       await flush();
       expect(events.filter((event) => event.type === "item.updated").map((event) => event.itemId).sort()).toEqual([a, b].sort());
@@ -201,7 +204,7 @@ describe("comment edit and delete", () => {
       expect(edited.json.data.editedAt).not.toBeNull();
 
       const work = await call("bot", "GET", "/api/me/work");
-      expect(work.json.data.map((entry: any) => entry.item.id)).toEqual([id]);
+      expect(work.json.data.map((entry) => entry.item.id)).toEqual([id]);
       await flush();
       expect(events.map((event) => event.type)).toEqual(["comment.updated"]);
     });
@@ -224,7 +227,7 @@ describe("comment edit and delete", () => {
       expect((await call("bot", "GET", "/api/me/work")).json.data).toHaveLength(1);
       expect((await call("alice", "DELETE", `/api/comments/${comment.id}`)).status).toBe(200);
       expect((await call("alice", "GET", `/api/items/${id}`)).json.data.comments).toEqual([]);
-      expect((await call("bot", "GET", "/api/me/work")).json.data).toEqual([]);
+      expect((await call("bot", "GET", "/api/me/work")).json.data as readonly unknown[]).toEqual([]);
       expect((await call("alice", "DELETE", `/api/comments/${comment.id}`)).status).toBe(404);
     });
   });
@@ -270,14 +273,14 @@ describe("insights", () => {
         total: 3, open: 2, todo: 1, doing: 0, blocked: 1, done: 1,
         openPoints: 5, donePoints: 8, unassignedOpen: 1, overdue: 1, dueThisWeek: 1,
       });
-      expect(data.byType.find((row: any) => row.type === "bug")).toEqual({ type: "bug", open: 1, done: 0 });
+      expect(data.byType.find((row) => row.type === "bug") as unknown).toEqual({ type: "bug", open: 1, done: 0 });
       expect(data.byAssignee).toEqual([
         { assignee: { id: bot.participantId, name: "bot", kind: "agent" }, todo: 1, doing: 0, blocked: 0, points: 3 },
         { assignee: null, todo: 0, doing: 0, blocked: 1, points: 2 },
       ]);
-      expect(data.byLabel.map((row: any) => [row.label.name, row.open])).toEqual([["ui", 1]]);
-      expect(data.overdueItems.map((item: any) => item.id)).toEqual([late]);
-      expect(data.dueSoonItems.map((item: any) => item.id)).toEqual([soon]);
+      expect(data.byLabel.map((row) => [row.label.name, row.open])).toEqual([["ui", 1]]);
+      expect(data.overdueItems.map((item) => item.id)).toEqual([late]);
+      expect(data.dueSoonItems.map((item) => item.id)).toEqual([soon]);
       expect(data.throughput).toHaveLength(8);
       expect(data.throughput.at(-1)).toEqual({ weekStart: "2026-03-09", created: 3, closed: 1 });
       expect(data.activity[0]).toMatchObject({ itemId: soon, itemTitle: "soon", field: "status", newValue: "blocked" });

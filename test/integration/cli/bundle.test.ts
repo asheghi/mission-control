@@ -8,21 +8,20 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initializeDatabase } from "../../../src/db/database";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
 import { WorkboardService } from "../../../src/app/workboard";
-import { FilesystemBlobStore } from "../../../src/storage/fs";
-import { streamBody } from "../../../src/api/response";
-import {
-  BUNDLE_BLOB_DIRECTORY,
-  BUNDLE_DATABASE_NAME,
-  BUNDLE_MANIFEST_NAME,
-  bundleDatabasePath,
-  createBundle,
-  readBundleManifest,
-  restoreBundleBlobs,
-  verifyBundle,
-} from "../../../src/maintenance/bundle";
+import { FilesystemBlobStore } from "../../../src/storage/fs/FilesystemBlobStore";
+import { streamBody } from "../../../src/api/response/streamBody";
+import { BUNDLE_BLOB_DIRECTORY } from "../../../src/maintenance/bundle/BUNDLE_BLOB_DIRECTORY";
+import { BUNDLE_DATABASE_NAME } from "../../../src/maintenance/bundle/BUNDLE_DATABASE_NAME";
+import { BUNDLE_MANIFEST_NAME } from "../../../src/maintenance/bundle/BUNDLE_MANIFEST_NAME";
+import { bundleDatabasePath } from "../../../src/maintenance/bundle/bundleDatabasePath";
+import { createBundle } from "../../../src/maintenance/bundle/createBundle";
+import { readBundleManifest } from "../../../src/maintenance/bundle/readBundleManifest";
+import { restoreBundleBlobs } from "../../../src/maintenance/bundle/restoreBundleBlobs";
+import { verifyBundle } from "../../../src/maintenance/bundle/verifyBundle";
 import type { Actor } from "../../../src/domain/types";
+import { expectRejects } from "../../helpers/expectRejects";
 
 const PNG = readFileSync(join(import.meta.dir, "../../fixtures/media/probe.png"));
 const MP4 = readFileSync(join(import.meta.dir, "../../fixtures/media/probe.mp4"));
@@ -152,9 +151,10 @@ describe("backup bundles", () => {
       const key = (fixture.db.query("SELECT storage_key AS k FROM attachments WHERE id = ?").get(attachment.id) as { k: string }).k;
       await fixture.blobs.delete(key);
 
-      await expect(
+      await expectRejects(
         createBundle({ dataDir: fixture.dir, db: fixture.db, blobs: fixture.blobs, outputPath: bundlePath, now: new Date() }),
-      ).rejects.toThrow(/missing from storage/);
+        /missing from storage/,
+      );
       // The failed bundle must not survive looking restorable.
       expect(existsSync(bundlePath)).toBe(false);
     });
@@ -164,9 +164,10 @@ describe("backup bundles", () => {
     await withBoard(async (fixture, bundlePath) => {
       await upload(fixture, PNG, "image/png", "shot.png");
       await createBundle({ dataDir: fixture.dir, db: fixture.db, blobs: fixture.blobs, outputPath: bundlePath, now: new Date() });
-      await expect(
+      await expectRejects(
         createBundle({ dataDir: fixture.dir, db: fixture.db, blobs: fixture.blobs, outputPath: bundlePath, now: new Date() }),
-      ).rejects.toThrow(/already exists/);
+        /already exists/,
+      );
     });
   });
 
@@ -232,7 +233,7 @@ describe("restoring a bundle", () => {
       const target = mkdtempSync(join(tmpdir(), "wb-restore3-"));
       try {
         const store = new FilesystemBlobStore({ directory: join(target, "blobs") });
-        await expect(restoreBundleBlobs({ bundlePath, blobs: store })).rejects.toThrow(/damaged bundle/);
+        await expectRejects(restoreBundleBlobs({ bundlePath, blobs: store }), /damaged bundle/);
         // Nothing was written, so the existing board would still be intact.
         const keys: string[] = [];
         for await (const key of store.listKeys()) keys.push(key);
@@ -244,7 +245,7 @@ describe("restoring a bundle", () => {
   });
 
   test("reports a directory that is not a bundle", async () => {
-    await withBoard(async (fixture, bundlePath) => {
+    await withBoard(async (fixture) => {
       const notABundle = join(fixture.dir, "ordinary");
       writeFileSync(notABundle, "hello", "utf8");
       const openDir = join(fixture.dir, "emptydir");
@@ -253,7 +254,6 @@ describe("restoring a bundle", () => {
       mkdirSync(openDir, { recursive: true });
       expect(() => readBundleManifest(openDir)).toThrow(/not a backup bundle/);
       expect(verifyBundle(openDir).ok).toBe(false);
-      void bundlePath;
     });
   });
 });

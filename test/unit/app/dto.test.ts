@@ -5,7 +5,12 @@ import type { ItemJoinedRow } from "../../../src/db/repositories/items";
 import type { LabelRow } from "../../../src/db/repositories/labels";
 import type { ParticipantRow } from "../../../src/db/repositories/participants";
 import type { TokenRow } from "../../../src/db/repositories/tokens";
-import { toCommentDto, toHistoryEntryDto, toItemDto, toLabelDto, toParticipantDto, toTokenDto } from "../../../src/app/dto";
+import { toCommentDto } from "../../../src/app/dto/toCommentDto";
+import { toHistoryEntryDto } from "../../../src/app/dto/toHistoryEntryDto";
+import { toItemDto } from "../../../src/app/dto/toItemDto";
+import { toLabelDto } from "../../../src/app/dto/toLabelDto";
+import { toParticipantDto } from "../../../src/app/dto/toParticipantDto";
+import { toTokenDto } from "../../../src/app/dto/toTokenDto";
 
 const participant: ParticipantRow = {
   id: 1,

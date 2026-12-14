@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WorkboardEventBroker } from "../../../src/app/events";
 import { WorkboardService } from "../../../src/app/workboard";
-import { createApiHandler } from "../../../src/api/app";
-import { authenticate, issueToken } from "../../../src/auth/service";
-import { initializeDatabase } from "../../../src/db/database";
+import { createApiHandler } from "../../../src/api/app/createApiHandler";
+import { authenticate } from "../../../src/auth/service/authenticate";
+import { issueToken } from "../../../src/auth/service/issueToken";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
 import type { Actor, Clock } from "../../../src/domain/types";
-import { createLogger } from "../../../src/observability/logger";
+import { createLogger } from "../../../src/observability/logger/createLogger";
 
 const clock: Clock = { now: () => "2026-01-01T00:00:00.000Z" };
 
@@ -86,7 +87,7 @@ describe("request observability integration", () => {
       const response = await handler(new Request("http://127.0.0.1/api/items"));
       expect(response.status).toBe(401);
       expect(lines).toHaveLength(1);
-      const record = JSON.parse(lines[0] ?? "{}");
+      const record = JSON.parse(lines[0] ?? "{}") as { outcome: string };
       expect(record.outcome).toBe("UNAUTHENTICATED");
       expect("participantId" in record).toBe(false);
     } finally {

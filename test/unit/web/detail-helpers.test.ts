@@ -6,22 +6,23 @@
 // must not compute a diff at all, and a Markdown link must never be allowed to
 // carry a script or a cross-origin URL.
 import { describe, expect, test } from "bun:test";
-import {
-  boundDiff,
-  checkLabelAdd,
-  diffLines,
-  insertMention,
-  mentionTrigger,
-  normalizeLabelName,
-  normalizeLabelSet,
-  normalizeLinkUrl,
-  parseBlocks,
-  parseItemId,
-  taskTypeAllowed,
-  tokenizeInline,
-  truncateLine,
-} from "../../../src/web/features/detail/helpers";
-import { DIFF_MAX_LINE_LENGTH, DIFF_MAX_RENDERED_LINES, LABEL_NAME_MAX_LENGTH, LABEL_SET_MAX } from "../../../src/web/features/detail/types";
+import { boundDiff } from "../../../src/web/features/detail/helpers/boundDiff";
+import { checkLabelAdd } from "../../../src/web/features/detail/helpers/checkLabelAdd";
+import { diffLines } from "../../../src/web/features/detail/helpers/diffLines";
+import { insertMention } from "../../../src/web/features/detail/helpers/insertMention";
+import { mentionTrigger } from "../../../src/web/features/detail/helpers/mentionTrigger";
+import { normalizeLabelName } from "../../../src/web/features/detail/helpers/normalizeLabelName";
+import { normalizeLabelSet } from "../../../src/web/features/detail/helpers/normalizeLabelSet";
+import { normalizeLinkUrl } from "../../../src/web/features/detail/helpers/normalizeLinkUrl";
+import { parseBlocks } from "../../../src/web/features/detail/helpers/parseBlocks";
+import { parseItemId } from "../../../src/web/features/detail/helpers/parseItemId";
+import { taskTypeAllowed } from "../../../src/web/features/detail/helpers/taskTypeAllowed";
+import { tokenizeInline } from "../../../src/web/features/detail/helpers/tokenizeInline";
+import { truncateLine } from "../../../src/web/features/detail/helpers/truncateLine";
+import { DIFF_MAX_LINE_LENGTH } from "../../../src/web/features/detail/constants/DIFF_MAX_LINE_LENGTH";
+import { DIFF_MAX_RENDERED_LINES } from "../../../src/web/features/detail/constants/DIFF_MAX_RENDERED_LINES";
+import { LABEL_NAME_MAX_LENGTH } from "../../../src/web/features/detail/constants/LABEL_NAME_MAX_LENGTH";
+import { LABEL_SET_MAX } from "../../../src/web/features/detail/constants/LABEL_SET_MAX";
 
 describe("label name validation", () => {
   test("trims and accepts a name inside the server's limit", () => {

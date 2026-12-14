@@ -1,10 +1,17 @@
 // ⌘K command palette: jump to any view, search work items by title/body or
 // #id, and run global actions — the keyboard front door to the whole app.
+import { getItem } from "../api/getItem";
+import { listItems } from "../api/listItems";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import * as api from "../api.js";
-import { openCreateItem, paletteRequests } from "../lib/bus";
+import { openCreateItem } from "../lib/bus/openCreateItem";
+import { paletteRequests } from "../lib/bus/paletteRequests";
 import type { WorkItem } from "../lib/types";
-import { Command, Dialog, Icon, Kbd, StatusIcon, TypeIcon, type CommandItem, type IconName } from "../ui";
+import { Command, type CommandItem } from "../ui/overlays/Command";
+import { Dialog } from "../ui/overlays/Dialog";
+import { Icon, type IconName } from "../ui/icons/Icon";
+import { Kbd } from "../ui/primitives/Kbd";
+import { StatusIcon } from "../ui/work/StatusIcon";
+import { TypeIcon } from "../ui/work/TypeIcon";
 
 export interface PaletteAction {
   readonly id: string;
@@ -44,9 +51,9 @@ export function CommandPalette({ navigation, actions }: { navigation: readonly P
     const request = ++generation.current;
     const timer = setTimeout(() => {
       const byId = /^\d+$/.test(trimmed)
-        ? api.getItem(Number(trimmed)).then((response: { data: { item: WorkItem } }) => [response.data.item], () => [])
+        ? getItem(Number(trimmed)).then((response) => [(response.data as { item: WorkItem }).item], () => [])
         : Promise.resolve([] as WorkItem[]);
-      const byText = api.listItems({ q: trimmed, limit: 8 }).then((response: { data: WorkItem[] }) => response.data, () => []);
+      const byText = listItems({ q: trimmed, limit: 8 }).then((response) => response.data as WorkItem[], () => []);
       void Promise.all([byId, byText]).then(([exact, found]) => {
         if (request !== generation.current) return;
         const seen = new Set<number>();

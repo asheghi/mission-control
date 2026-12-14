@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  applyThemePreference,
-  initializeTheme,
-  readThemePreference,
-  resolvedTheme,
-  saveThemePreference,
-  systemTheme,
-  THEME_STORAGE_KEY,
-} from "../../../src/web/theme";
+import { applyThemePreference } from "../../../src/web/theme/applyThemePreference";
+import { initializeTheme } from "../../../src/web/theme/initializeTheme";
+import { readThemePreference } from "../../../src/web/theme/readThemePreference";
+import { resolvedTheme } from "../../../src/web/theme/resolvedTheme";
+import { saveThemePreference } from "../../../src/web/theme/saveThemePreference";
+import { systemTheme } from "../../../src/web/theme/systemTheme";
+import { THEME_STORAGE_KEY } from "../../../src/web/theme/THEME_STORAGE_KEY";
 
 interface StorageStub {
   readonly values: Map<string, string>;
@@ -42,23 +40,23 @@ beforeEach(() => {
     removeAttribute: (name) => void root.attributes.delete(name),
   };
   systemDark = false;
-  previousLocalStorage = (globalThis as any).localStorage;
-  previousDocument = (globalThis as any).document;
-  previousWindow = (globalThis as any).window;
-  (globalThis as any).localStorage = storage;
-  (globalThis as any).document = { documentElement: root };
-  (globalThis as any).window = {
+  previousLocalStorage = Reflect.get(globalThis, "localStorage");
+  previousDocument = Reflect.get(globalThis, "document");
+  previousWindow = Reflect.get(globalThis, "window");
+  Reflect.set(globalThis, "localStorage", storage);
+  Reflect.set(globalThis, "document", { documentElement: root });
+  Reflect.set(globalThis, "window", {
     matchMedia: () => ({ matches: systemDark }),
-  };
+  });
 });
 
 afterEach(() => {
-  if (previousLocalStorage === undefined) delete (globalThis as any).localStorage;
-  else (globalThis as any).localStorage = previousLocalStorage;
-  if (previousDocument === undefined) delete (globalThis as any).document;
-  else (globalThis as any).document = previousDocument;
-  if (previousWindow === undefined) delete (globalThis as any).window;
-  else (globalThis as any).window = previousWindow;
+  if (previousLocalStorage === undefined) Reflect.deleteProperty(globalThis, "localStorage");
+  else Reflect.set(globalThis, "localStorage", previousLocalStorage);
+  if (previousDocument === undefined) Reflect.deleteProperty(globalThis, "document");
+  else Reflect.set(globalThis, "document", previousDocument);
+  if (previousWindow === undefined) Reflect.deleteProperty(globalThis, "window");
+  else Reflect.set(globalThis, "window", previousWindow);
 });
 
 describe("theme preference", () => {

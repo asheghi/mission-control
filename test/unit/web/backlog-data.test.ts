@@ -1,22 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import {
-  BACKLOG_DIRECTION_MARKS,
-  BACKLOG_MOVE_DIRECTIONS,
-  backlogDropTarget,
-  backlogMoveDirectionReason,
-  backlogInsertMove,
-  backlogItemsFromResponse,
-  backlogMoveActions,
-  backlogMoveTargets,
-  displayLevel,
-  groupBacklog,
-  isDescendantOf,
-  dropRefusalMessage,
-  isDroppableRow,
-  rootRefusalMessage,
-  typeAllowsRoot,
-} from "../../../src/web/features/backlog";
-import { MAX_ROW_LEVEL } from "../../../src/web/features/backlog/moves";
+import { BACKLOG_DIRECTION_MARKS } from "../../../src/web/features/backlog/moves/BACKLOG_DIRECTION_MARKS";
+import { BACKLOG_MOVE_DIRECTIONS } from "../../../src/web/features/backlog/moves/BACKLOG_MOVE_DIRECTIONS";
+import { backlogDropTarget } from "../../../src/web/features/backlog/moves/backlogDropTarget";
+import { backlogMoveDirectionReason } from "../../../src/web/features/backlog/moves/backlogMoveDirectionReason";
+import { backlogInsertMove } from "../../../src/web/features/backlog/moves/backlogInsertMove";
+import { backlogItemsFromResponse } from "../../../src/web/features/backlog/data/backlogItemsFromResponse";
+import { backlogMoveActions } from "../../../src/web/features/backlog/moves/backlogMoveActions";
+import { backlogMoveTargets } from "../../../src/web/features/backlog/moves/backlogMoveTargets";
+import { displayLevel } from "../../../src/web/features/backlog/moves/displayLevel";
+import { groupBacklog } from "../../../src/web/features/backlog/data/groupBacklog";
+import { isDescendantOf } from "../../../src/web/features/backlog/moves/isDescendantOf";
+import { dropRefusalMessage } from "../../../src/web/features/backlog/moves/dropRefusalMessage";
+import { isDroppableRow } from "../../../src/web/features/backlog/moves/isDroppableRow";
+import { rootRefusalMessage } from "../../../src/web/features/backlog/moves/rootRefusalMessage";
+import { typeAllowsRoot } from "../../../src/web/features/backlog/moves/typeAllowsRoot";
+import { MAX_ROW_LEVEL } from "../../../src/web/features/backlog/moves/MAX_ROW_LEVEL";
 import type { BacklogGroup, BacklogItem, BacklogMove } from "../../../src/web/features/backlog/types";
 
 function wire(id: number, parentId: number | null = null, position = id - 1) {
@@ -131,7 +129,7 @@ function outlineOf(items: readonly BacklogItem[]): Array<[number, number]> {
 }
 
 async function optimisticOrder(items: readonly BacklogItem[], intent: BacklogMove): Promise<readonly BacklogItem[]> {
-  const module = await import("../../../src/web/features/backlog/hooks");
+  const module = await import("../../../src/web/features/backlog/hooks/optimisticOrder");
   return module.optimisticOrder(items, intent) ?? items;
 }
 
@@ -307,7 +305,7 @@ describe("backlog moves", () => {
 
   test("an item that is not in the list makes no optimistic claim", async () => {
     const { items } = backlogOf([[1, null, 0]]);
-    const module = await import("../../../src/web/features/backlog/hooks");
+    const module = await import("../../../src/web/features/backlog/hooks/optimisticOrder");
     expect(module.optimisticOrder(items, { itemId: 404, parentId: null, beforeId: null, announcement: "" })).toBeNull();
     expect(module.optimisticOrder(items, { itemId: 1, parentId: null, beforeId: 404, announcement: "" })).toBeNull();
   });
@@ -353,7 +351,7 @@ describe("every row offers the same four move directions", () => {
         // Every direction is renderable for every row: either it has an action,
         // or it has a reason. It is never simply missing.
         const legal = available.has(direction);
-        const reason = backlogMoveDirectionReason(targets, item, direction);
+        const reason = backlogMoveDirectionReason(item, direction);
         expect(legal || reason.length > 0, `#${id} ${direction}`).toBe(true);
         expect(BACKLOG_DIRECTION_MARKS[direction].length).toBeGreaterThan(0);
       }
@@ -363,10 +361,10 @@ describe("every row offers the same four move directions", () => {
   test("the reason names the row and why the direction is refused", () => {
     const { targets } = backlogOf([[1, null, 0], [4, 1, 0, "task"]]);
     const first = targets.byId.get(1)!;
-    expect(backlogMoveDirectionReason(targets, first, "up")).toContain("first item");
-    expect(backlogMoveDirectionReason(targets, first, "indent")).toContain("no previous sibling");
-    expect(backlogMoveDirectionReason(targets, first, "outdent")).toContain("already at the top level");
+    expect(backlogMoveDirectionReason(first, "up")).toContain("first item");
+    expect(backlogMoveDirectionReason(first, "indent")).toContain("no previous sibling");
+    expect(backlogMoveDirectionReason(first, "outdent")).toContain("already at the top level");
     const task = targets.byId.get(4)!;
-    expect(backlogMoveDirectionReason(targets, task, "down")).toContain("last item");
+    expect(backlogMoveDirectionReason(task, "down")).toContain("last item");
   });
 });

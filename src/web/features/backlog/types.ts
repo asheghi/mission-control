@@ -1,21 +1,6 @@
 import type { ParticipantKind, Priority, WorkItemType, WorkStatus } from "../../../domain/types";
 import type { ViewComponentProps } from "../../shell/types";
 
-// Statuses read exactly as they do on the board and in the list, so the same
-// item never appears under two different names in one product.
-export const BACKLOG_STATUS_LABELS: Readonly<Record<WorkStatus, string>> = {
-  todo: "To do",
-  doing: "Doing",
-  blocked: "Blocked",
-  done: "Done",
-};
-
-/** The statuses a backlog row can carry; `done` items leave the backlog. */
-export const BACKLOG_STATUSES: readonly WorkStatus[] = ["todo", "doing", "blocked"];
-
-/** Work-item types a top-level quick-add may create, in picker order. */
-export const BACKLOG_TOP_LEVEL_TYPES: readonly WorkItemType[] = ["user_story", "feature", "bug"];
-
 export interface BacklogItem {
   readonly id: number;
   readonly title: string;
@@ -41,7 +26,7 @@ export interface BacklogGroup {
   readonly children: readonly BacklogGroup[];
 }
 
-export interface BacklogViewProps extends ViewComponentProps {}
+export type BacklogViewProps = ViewComponentProps;
 
 /**
  * Where one row sits among its siblings, plus the shape of the tree those

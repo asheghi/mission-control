@@ -5,7 +5,7 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Actor } from "../domain/types";
 import type { WorkboardService } from "../app/workboard";
-import { buildMcpServer } from "./tools";
+import { buildMcpServer } from "./buildMcpServer";
 
 export async function runStdioMcpServer(service: WorkboardService, actor: Actor): Promise<void> {
   const server = buildMcpServer(service, actor);
@@ -20,5 +20,3 @@ export async function runStdioMcpServer(service: WorkboardService, actor: Actor)
     };
   });
 }
-
-export { resolveLocalActor as resolveStdioActor } from "../app/local-actor";

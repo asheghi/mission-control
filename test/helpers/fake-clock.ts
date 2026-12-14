@@ -21,14 +21,14 @@ export function createFakeClock(): FakeClock {
   return {
     setTimeout(fn, ms = 0) {
       const id = nextId++;
-      timers.set(id, { id, fn, at: now + Math.max(0, Number(ms) || 0) });
+      timers.set(id, { id, fn, at: now + Math.max(0, ms || 0) });
       return id;
     },
     clearTimeout(handle) {
       timers.delete(Number(handle));
     },
     advance(ms) {
-      const target = now + Math.max(0, Number(ms) || 0);
+      const target = now + Math.max(0, ms || 0);
       for (;;) {
         const due = [...timers.values()].filter((timer) => timer.at <= target).sort((a, b) => a.at - b.at || a.id - b.id);
         const timer = due[0];

@@ -11,6 +11,7 @@
 //   3. a caller settles when its own value is performed or superseded, never
 //      after unrelated later work.
 import { describe, expect, test } from "bun:test";
+import { expectRejects } from "../../helpers/expectRejects";
 import { createSettledBurstQueue } from "../../../src/web/features/detail/queue";
 
 /** A `perform` whose completions are driven by the test, one release at a time. */
@@ -25,7 +26,7 @@ function controllablePerform(): {
   const perform = (value: string): Promise<void> => {
     started.push(value);
     const attempt = new Promise<void>((resolve, reject) => {
-      releases.push((error?: unknown) => (error === undefined ? resolve() : reject(error)));
+      releases.push((error?: unknown) => (error === undefined ? resolve() : reject(error instanceof Error ? error : new Error("rejected"))));
     });
     // The queue awaits this promise, so it is normally observed. A failed
     // attempt whose caller is superseded would otherwise be collected by the
@@ -114,7 +115,7 @@ describe("createSettledBurstQueue", () => {
     // The queue did not strand B behind the failure.
     expect(controller.started).toEqual(["A", "B"]);
     expect(await failingOutcome).toBeInstanceOf(Error);
-    await expect(failing).rejects.toThrow("write rejected");
+    await expectRejects(failing, /write rejected/);
 
     controller.release();
     await following;
@@ -164,7 +165,7 @@ describe("createSettledBurstQueue", () => {
     controller.release(new Error("write failed"));
 
     expect(await outcome).toBeInstanceOf(Error);
-    await expect(awaited).rejects.toThrow("write failed");
+    await expectRejects(awaited, /write failed/);
   });
 
   test("isBusy covers both the running burst and a waiting trailing value", async () => {

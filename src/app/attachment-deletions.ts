@@ -1,11 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { NotFoundError } from "../domain/errors";
-import { positiveIdSchema, parseInput } from "../domain/validation";
-import { getCommentById } from "../db/repositories/comments";
-import {
-  deleteAttachment as deleteAttachmentRow,
-  getAttachmentRowById,
-} from "../db/repositories/attachments";
+import { NotFoundError } from "../domain/errors/NotFoundError";
+import { positiveIdSchema } from "../domain/validation/positiveIdSchema";
+import { parseInput } from "../domain/validation/parseInput";
+import { getCommentById } from "../db/repositories/comments/getCommentById";
+import { deleteAttachment as deleteAttachmentRow } from "../db/repositories/attachments/deleteAttachment";
+import { getAttachmentRowById } from "../db/repositories/attachments/getAttachmentRowById";
 import type { EventPublisher } from "./events";
 
 export async function deleteAttachment(

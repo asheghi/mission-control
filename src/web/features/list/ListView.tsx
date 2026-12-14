@@ -1,13 +1,13 @@
-import { openCreateItem } from "../../lib/bus";
-import type { CreateItemDefaults } from "../../lib/bus";
-import { Button } from "../../ui";
-import { BulkActionBar, ItemTable, ListToolbar } from "./components";
-import { LIST_FILTER_ERROR, useList } from "./hooks";
+import { openCreateItem } from "../../lib/bus/openCreateItem";
+import type { CreateItemDefaults } from "../../lib/bus/createItemDefaults";
+import { Button } from "../../ui/primitives/Button";
+import { BulkActionBar } from "./components/BulkActionBar";
+import { ItemTable } from "./components/ItemTable";
+import { ListToolbar } from "./components/ListToolbar";
+import { LIST_ERRORS } from "./hooks/LIST_ERRORS";
+import { useList } from "./hooks/useList";
+import { itemCount } from "./itemCount";
 import type { ListFilters, ListViewProps } from "./types";
-
-function itemCount(count: number): string {
-  return `${count} ${count === 1 ? "item" : "items"}`;
-}
 
 function loadedItemCount(count: number): string {
   return count === 1 ? "1 item loaded" : `${count} items loaded`;
@@ -62,7 +62,7 @@ export function ListView(props: ListViewProps) {
             <Button variant="outline" size="sm" disabled={list.bulkBusy} onClick={list.retry}>Retry</Button>
           </div>
         ) : null}
-        {list.notice === LIST_FILTER_ERROR ? <p class="wl-notice">{list.notice}</p> : null}
+        {list.notice === LIST_ERRORS.filter ? <p class="wl-notice">{list.notice}</p> : null}
 
         <ItemTable list={list} onCreate={create} />
 

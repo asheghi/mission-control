@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { databaseFilePath, initializeDatabase, openDatabase } from "../../../src/db/database";
-import { currentSchemaVersion, migrate } from "../../../src/db/migrate";
+import { databaseFilePath } from "../../../src/db/database/databaseFilePath";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
+import { openDatabase } from "../../../src/db/database/openDatabase";
+import { currentSchemaVersion } from "../../../src/db/migrate/currentSchemaVersion";
+import { migrate } from "../../../src/db/migrate/migrate";
 import { migrations } from "../../../src/db/schema";
 import type { Migration } from "../../../src/db/schema";
-import { withTempDataDir } from "../../helpers/temp-dir";
+import { withTempDataDir } from "../../helpers/withTempDataDir";
 
 const GOOD_MIGRATION: Migration = {
   version: 1,

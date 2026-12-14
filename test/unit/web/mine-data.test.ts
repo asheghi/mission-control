@@ -1,7 +1,12 @@
 // The My work inbox's pure helpers: tab routing, grouping, and ordering.
 import { describe, expect, test } from "bun:test";
-import { compareMineRows, groupMineRows, mineHashForTab, mineRowsFromResponse, mineTabCounts, mineTabFromHash } from "../../../src/web/features/mine/data";
-import type { MineRow } from "../../../src/web/features/mine/data";
+import { compareMineRows } from "../../../src/web/features/mine/data/compareMineRows";
+import { groupMineRows } from "../../../src/web/features/mine/data/groupMineRows";
+import { mineHashForTab } from "../../../src/web/features/mine/data/mineHashForTab";
+import { mineRowsFromResponse } from "../../../src/web/features/mine/data/mineRowsFromResponse";
+import { mineTabCounts } from "../../../src/web/features/mine/data/mineTabCounts";
+import { mineTabFromHash } from "../../../src/web/features/mine/data/mineTabFromHash";
+import type { MineRow } from "../../../src/web/features/mine/types";
 import type { TableItem } from "../../../src/web/features/list/types";
 
 function row(id: number, patch: Partial<TableItem> = {}, reasons: Partial<MineRow> = {}): MineRow {

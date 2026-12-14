@@ -1,6 +1,7 @@
 import type { WorkboardService } from "../app/workboard";
-import { NotFoundError } from "../domain/errors";
-import { jsonSuccess, readJsonBody } from "./response";
+import { NotFoundError } from "../domain/errors/NotFoundError";
+import { jsonSuccess } from "./response/jsonSuccess";
+import { readJsonBody } from "./response/readJsonBody";
 import type { HttpRouter } from "./router";
 
 export interface LabelRouteDeps {

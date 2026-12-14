@@ -4,15 +4,16 @@
 import type { Actor } from "../domain/types";
 import type { AuthenticatedActor } from "../auth/service";
 import { bearerToken } from "../auth/middleware";
-import { ValidationError } from "../domain/errors";
-import {
-  createRequestLogContext,
-  createRequestLogObserver,
-  finishRequest,
-  setRequestParticipant,
-} from "../observability/request-log";
+import { ValidationError } from "../domain/errors/ValidationError";
+import { createRequestLogContext } from "../observability/request-log/createRequestLogContext";
+import { createRequestLogObserver } from "../observability/request-log/createRequestLogObserver";
+import { finishRequest } from "../observability/request-log/finishRequest";
+import { setRequestParticipant } from "../observability/request-log/setRequestParticipant";
 import type { RequestLogObserver } from "../observability/request-log";
-import { discardUnexpectedError, jsonError, mapErrorWithReport, methodNotAllowed } from "./response";
+import { discardUnexpectedError } from "./response/discardUnexpectedError";
+import { jsonError } from "./response/jsonError";
+import { mapErrorWithReport } from "./response/mapErrorWithReport";
+import { methodNotAllowed } from "./response/methodNotAllowed";
 
 export interface RouteContext {
   readonly request: Request;

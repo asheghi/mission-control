@@ -63,7 +63,7 @@ sanity check, not authentication of a hostile server. Flags are the same as
 
 - Sign-in uses a token in the URL fragment (`/#token=wb_...`). The browser
   adopts it into storage and strips it from the address bar
-  (`consumeTokenFromHash` in `src/web/api.js`).
+  (`consumeTokenFromHash` in `src/web/api/consumeTokenFromHash.ts`).
 - A token is a live credential scoped to one participant. Never paste a token
   link into chats, issues, screenshots, or commits.
 - Tokens persist in the SQLite file, so a server restart keeps existing links
@@ -138,7 +138,7 @@ same board.
   `--reset` clears only the work-item graph: participants, labels, and tokens
   survive.
 - Never point it at `~/.local/share/workboard` or any board with real work.
-  `test/e2e/web-ui.test.ts` uses it to build its fixture board in a temp dir.
+  `test/e2e/web-ui-*.test.ts` (via `test/helpers/e2e/startSeededBoard.ts`) use it to build its fixture board in a temp dir.
 
 ## Data directories: know which board you touch
 
@@ -161,9 +161,23 @@ same board.
 
 Strict TypeScript: `strict`, `noUncheckedIndexedAccess`,
 `exactOptionalPropertyTypes`, `noImplicitOverride`, `verbatimModuleSyntax`;
-TSX compiles via `jsxImportSource: preact`. There is no lint config and no CI
-(no `.github/`) — `bun run typecheck` and `bun test` are the only automated
-gates, so run them before calling work done.
+TSX compiles via `jsxImportSource: preact`, with `noUnusedLocals`/`Parameters`,
+`noImplicitReturns`, `noFallthroughCasesInSwitch`. ESLint (`eslint.config.ts`:
+typescript-eslint `strictTypeChecked`) applies to the whole repo, including
+tests and scripts. House rules it enforces:
+
+- **One runtime export per module** (`local/max-exports`, in
+  `scripts/lint/max-exports.ts`). Type-only exports are free; barrels count.
+  Name the file after its export and group related files in a folder; a
+  module's types live in a sibling `types.ts` (or the old `<module>.ts`).
+- Files ≤300 lines, functions ≤120 lines (blank lines and comments excluded;
+  the function cap is off in `test/`).
+- No `any`, no unsafe-*, no `!` assertions, no unused code, no floating
+  promises. Do not add `eslint-disable` to get around a rule.
+
+There is no CI (no `.github/`) — `bun run typecheck`, `bun run lint`, and
+`bun test` are the only automated gates (`bun run check` runs the first two),
+so run them before calling work done.
 
 - `src/domain/` — pure logic: zod schemas, types, status transitions,
   validation, mention extraction. No DB or I/O here.
@@ -211,6 +225,7 @@ gates, so run them before calling work done.
 
 ```bash
 bun run typecheck    # build:web first, then tsc --noEmit
+bun run lint         # ESLint over the whole repo (zero errors expected)
 bun test             # build:web first, then the whole suite (596 tests)
 bun run build        # compile dist/workboard (single binary)
 bun run test:e2e     # only meaningful after build; skips silently otherwise
@@ -231,7 +246,7 @@ bun run test:e2e:web # the browser suite alone (build:web, no compile needed)
 
 ### The web UI e2e suite
 
-`test/e2e/web-ui.test.ts` drives a real Chromium against a real server: it
+`test/e2e/web-ui-*.test.ts` (shell, views, detail, attachments) drive a real Chromium against a real server: it
 seeds a temp board, starts `dist/workboard` when it is built and
 `src/entry.ts` otherwise, signs in through a `#token=` link, and then exercises
 sign-in, the backlog (expand/collapse, quick add), the board (moving a card

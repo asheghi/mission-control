@@ -50,7 +50,9 @@ export class S3BlobStore implements BlobStore {
           const { done, value } = await reader.read();
           if (done) break;
           written += value.byteLength;
-          await writer.write(value);
+          // The typings say synchronous, but a full queue returns a promise that
+          // is the backpressure signal; awaiting a plain value is harmless.
+          await Promise.resolve(writer.write(value));
         }
         reader.releaseLock();
       } finally {
@@ -96,7 +98,7 @@ export class S3BlobStore implements BlobStore {
     // GET happens when the returned stream is read.
     const sliced = range === undefined ? target : target.slice(range.start, range.endInclusive + 1);
     try {
-      return { body: sliced.stream(), size };
+      return { body: sliced.stream() as ReadableStream<Uint8Array>, size };
     } catch (error) {
       throw new BlobStoreError("IO", `failed to stream blob: ${key}`, { cause: error });
     }
@@ -157,8 +159,8 @@ export class S3BlobStore implements BlobStore {
    * types catch up.
    */
   private listPage(options: S3ListOptions): Promise<S3ListPage> {
-    const list = (this.client as unknown as { list(input: S3ListOptions): Promise<S3ListPage> }).list;
-    return list.call(this.client, options);
+    const client = this.client as unknown as { list(input: S3ListOptions): Promise<S3ListPage> };
+    return client.list(options);
   }
 
   private objectKey(key: string): string {

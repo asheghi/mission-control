@@ -1,15 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import {
-  AuthenticationError,
-  ConflictError,
-  ForbiddenError,
-  InternalError,
-  MethodNotAllowedError,
-  NotFoundError,
-  PayloadTooLargeError,
-  ValidationError,
-  WorkboardError,
-} from "../../../src/domain/errors";
+import { AuthenticationError } from "../../../src/domain/errors/AuthenticationError";
+import { ConflictError } from "../../../src/domain/errors/ConflictError";
+import { ForbiddenError } from "../../../src/domain/errors/ForbiddenError";
+import { InternalError } from "../../../src/domain/errors/InternalError";
+import { MethodNotAllowedError } from "../../../src/domain/errors/MethodNotAllowedError";
+import { NotFoundError } from "../../../src/domain/errors/NotFoundError";
+import { PayloadTooLargeError } from "../../../src/domain/errors/PayloadTooLargeError";
+import { ValidationError } from "../../../src/domain/errors/ValidationError";
+import { WorkboardError } from "../../../src/domain/errors/WorkboardError";
 
 describe("workboard error taxonomy", () => {
   test("ValidationError carries VALIDATION and details", () => {

@@ -1,6 +1,7 @@
 import type { WorkboardService } from "../app/workboard";
-import { parseIdParam } from "./items";
-import { jsonSuccess, readJsonBody } from "./response";
+import { parseIdParam } from "./items/parseIdParam";
+import { jsonSuccess } from "./response/jsonSuccess";
+import { readJsonBody } from "./response/readJsonBody";
 import type { HttpRouter } from "./router";
 
 export interface ParticipantRouteDeps {

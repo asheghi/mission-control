@@ -1,9 +1,19 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { Avatar, Button, Icon, Kbd, Textarea, useConfirm } from "../../ui";
-import { useDirectory } from "../../lib/directory";
-import { buildActivity, canEditComment, historySentence } from "./activity";
+import { Avatar } from "../../ui/primitives/Avatar";
+import { Button } from "../../ui/primitives/Button";
+import { Icon } from "../../ui/icons/Icon";
+import { Kbd } from "../../ui/primitives/Kbd";
+import { Textarea } from "../../ui/primitives/Textarea";
+import { useConfirm } from "../../ui/overlays/useConfirm";
+import { useDirectory } from "../../lib/directory/useDirectory";
+import { buildActivity } from "./activity/buildActivity";
+import { canEditComment } from "./activity/canEditComment";
+import { historySentence } from "./activity/historySentence";
 import type { ActivityEntry } from "./activity";
-import { ChangeValues, HISTORY_ICONS, Markdown, TimeAgo } from "./components";
+import { ChangeValues } from "./components/ChangeValues";
+import { HISTORY_ICONS } from "./components/HISTORY_ICONS";
+import { Markdown } from "./components/Markdown";
+import { TimeAgo } from "./components/TimeAgo";
 import type { DetailComment, DetailState } from "./types";
 
 const INITIAL_COMMENT_COUNT = 10;

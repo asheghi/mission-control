@@ -1,7 +1,7 @@
 import { render } from "preact";
 import "./styles.css";
-import { consumeTokenFromHash } from "./api.js";
-import { initializeTheme } from "./theme";
+import { consumeTokenFromHash } from "./api/consumeTokenFromHash";
+import { initializeTheme } from "./theme/initializeTheme";
 // Registration order is primary-navigation order, so the default view — the
 // backlog the shell lands on — is registered first.
 import "./features/backlog";

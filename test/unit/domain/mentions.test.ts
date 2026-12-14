@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { parseMentionNames, resolveMentions } from "../../../src/domain/mentions";
+import { parseMentionNames } from "../../../src/domain/mentions/parseMentionNames";
+import { resolveMentions } from "../../../src/domain/mentions/resolveMentions";
 
 describe("parseMentionNames", () => {
   test.each([

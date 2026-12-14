@@ -2,12 +2,14 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findRunningServeInfo, findRunningServePid, findRestoreHolder } from "../../../src/maintenance/serve-lock";
-import { initializeDatabase } from "../../../src/db/database";
-import { createBundle } from "../../../src/maintenance/bundle";
-import { resolveBlobStore } from "../../../src/storage/config";
+import { findRunningServeInfo } from "../../../src/maintenance/serve-lock/findRunningServeInfo";
+import { findRunningServePid } from "../../../src/maintenance/serve-lock/findRunningServePid";
+import { findRestoreHolder } from "../../../src/maintenance/serve-lock/findRestoreHolder";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
+import { createBundle } from "../../../src/maintenance/bundle/createBundle";
+import { resolveBlobStore } from "../../../src/storage/config/resolveBlobStore";
 
-const cliModule = join(import.meta.dir, "../../../src/cli.ts");
+const cliModule = join(import.meta.dir, "../../../src/cli/runCli.ts");
 
 function start(dir: string, host: string, retarget?: { alias: string; target: string }) {
   // Retarget at a synchronous startup boundary, not after a timing-based sleep:
@@ -101,7 +103,7 @@ test("restore pins blob resolution, database replacement and lock release when i
     try {
       await createBundle({ dataDir: source, db, blobs: resolveBlobStore({ dataDir: source }).store, outputPath: bundle, now: new Date(0) });
     } finally { db.close(); }
-    const configModule = join(import.meta.dir, "../../../src/storage/config.ts");
+    const configModule = join(import.meta.dir, "../../../src/storage/config/resolveBlobStore.ts");
     const script = `
       import { mock } from "bun:test";
       import { unlinkSync, symlinkSync } from "node:fs";

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { initializeDatabase, openDatabase } from "../../../src/db/database";
-import { withTempDataDir } from "../../helpers/temp-dir";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
+import { openDatabase } from "../../../src/db/database/openDatabase";
+import { withTempDataDir } from "../../helpers/withTempDataDir";
 
 const RUNTIME_PATHS = [
   "workboard.sqlite",

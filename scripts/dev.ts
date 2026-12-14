@@ -19,7 +19,7 @@
 //   * the URL uses a `#fragment`, never a query string, so the token is never
 //     sent to the server and cannot land in an access log or a `Referer`;
 //   * the browser erases it from the address bar on load (see
-//     `consumeTokenFromHash` in src/web/api.js) and adopts it into storage;
+//     `consumeTokenFromHash` in src/web/api/consumeTokenFromHash.ts) and adopts it into storage;
 //   * the token is scoped to one participant, so revoking it
 //     (`bun run workboard -- token revoke --id <id>`) ends the exposure.
 //
@@ -27,7 +27,11 @@
 // a screenshot.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ENTRY, bootstrapBoard, parseOptions, printLoginBlock, runForeground } from "./dev-common";
+import { ENTRY } from "./dev-common/ENTRY";
+import { bootstrapBoard } from "./dev-common/bootstrapBoard";
+import { parseOptions } from "./dev-common/parseOptions";
+import { printLoginBlock } from "./dev-common/printLoginBlock";
+import { runForeground } from "./dev-common/runForeground";
 
 async function main(): Promise<void> {
   const options = parseOptions(process.argv.slice(2));

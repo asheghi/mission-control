@@ -8,12 +8,16 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initializeDatabase } from "../../src/db/database";
+import { initializeDatabase } from "../../src/db/database/initializeDatabase";
 import { WorkboardService } from "../../src/app/workboard";
 import { WorkboardEventBroker } from "../../src/app/events";
-import { authenticate, issueToken } from "../../src/auth/service";
-import { DEFAULT_MCP_MAX_BODY_BYTES, handleMcpRequest } from "../../src/api/mcp-http";
+import { authenticate } from "../../src/auth/service/authenticate";
+import { issueToken } from "../../src/auth/service/issueToken";
+import { DEFAULT_MCP_MAX_BODY_BYTES } from "../../src/api/mcp-http/DEFAULT_MCP_MAX_BODY_BYTES";
+import { handleMcpRequest } from "../../src/api/mcp-http/handleMcpRequest";
 import type { Actor, Clock } from "../../src/domain/types";
+import { parseWorkPayload } from "../helpers/parseWorkPayload";
+import type { WorkPayload } from "../helpers/parseWorkPayload";
 
 function advancingClock(): Clock {
   let ticks = 0;
@@ -69,7 +73,7 @@ async function withMcpServer(fn: (api: McpFixture) => Promise<void>): Promise<vo
       db,
     });
   } finally {
-    server.stop(true);
+    void server.stop(true);
     db.close();
     rmSync(dir, { recursive: true, force: true });
   }
@@ -88,9 +92,9 @@ function connectClient(url: string, token: string, headers: Record<string, strin
   return client.connect(asTransport(transport)).then(() => ({ client, transport }));
 }
 
-function toolText(result: unknown): { parsed: any; isError: boolean } {
+function toolText(result: unknown): { parsed: WorkPayload; isError: boolean } {
   const typed = result as { content: Array<{ type: string; text?: string }>; isError?: boolean };
-  return { parsed: JSON.parse(typed.content[0]?.text ?? "null"), isError: typed.isError === true };
+  return { parsed: parseWorkPayload(typed.content[0]?.text ?? "null"), isError: typed.isError === true };
 }
 
 const EXPECTED_TOOLS = ["add_work_relationship", "attach_file", "comment", "create_work", "delete_attachment", "get_attachment", "get_work", "list_attachments", "list_work", "my_work", "remove_work_relationship", "reorder_work", "update_work", "view_attachment"];
@@ -144,7 +148,7 @@ describe("stateless MCP HTTP endpoint", () => {
         expect(assigned.parsed.item.assignee?.name).toBe("agent-bot");
 
         const myWork = toolText(await agentSession.client.callTool({ name: "my_work", arguments: {} }));
-        expect(myWork.parsed.items.map((entry: { item: { id: number } }) => entry.item.id)).toContain(itemId);
+        expect(myWork.parsed.items.map((entry) => entry.item.id)).toContain(itemId);
 
         const commented = toolText(
           await agentSession.client.callTool({ name: "comment", arguments: { id: itemId, body: "On it." } }),

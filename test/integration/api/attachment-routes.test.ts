@@ -6,13 +6,15 @@ import type { Database } from "bun:sqlite";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initializeDatabase } from "../../../src/db/database";
+import { initializeDatabase } from "../../../src/db/database/initializeDatabase";
 import { WorkboardService } from "../../../src/app/workboard";
 import { WorkboardEventBroker } from "../../../src/app/events";
-import { FilesystemBlobStore } from "../../../src/storage/fs";
-import { createApiHandler } from "../../../src/api/app";
-import { authenticate, issueToken } from "../../../src/auth/service";
-import { parseRangeHeader, resolveRange } from "../../../src/api/attachments";
+import { FilesystemBlobStore } from "../../../src/storage/fs/FilesystemBlobStore";
+import { createApiHandler } from "../../../src/api/app/createApiHandler";
+import { authenticate } from "../../../src/auth/service/authenticate";
+import { issueToken } from "../../../src/auth/service/issueToken";
+import { parseRangeHeader } from "../../../src/api/attachments/parseRangeHeader";
+import { resolveRange } from "../../../src/api/attachments/resolveRange";
 import type { Actor } from "../../../src/domain/types";
 
 const PNG = readFileSync(join(import.meta.dir, "../../fixtures/media/probe.png"));
@@ -49,7 +51,7 @@ function withApi<T>(fn: (api: Api) => Promise<T>): Promise<T> {
     db,
     dir,
     stop: () => {
-      server.stop(true);
+      void server.stop(true);
       db.close();
       rmSync(dir, { recursive: true, force: true });
     },
@@ -70,11 +72,11 @@ describe("attachment upload over HTTP", () => {
     await withApi(async (api) => {
       const response = await upload(api, PNG, "image/png", "a shot.png");
       expect(response.status).toBe(201);
-      const body = (await response.json()) as { data: Record<string, unknown> };
+      const body = (await response.json()) as { data: Record<string, unknown> & { id: number } };
       expect(body.data["filename"]).toBe("a shot.png");
       expect(body.data["sizeBytes"]).toBe(PNG.byteLength);
       expect(body.data["mediaType"]).toBe("image/png");
-      expect(body.data["contentPath"]).toBe(`/api/attachments/${body.data["id"]}/content`);
+      expect(body.data["contentPath"]).toBe(`/api/attachments/${body.data.id}/content`);
       expect(JSON.stringify(body)).not.toContain("storageKey");
       expect(JSON.stringify(body)).not.toContain("attachments/2");
     });
@@ -114,8 +116,6 @@ describe("attachment upload over HTTP", () => {
 
   test("uploads to a comment as well as an item", async () => {
     await withApi(async (api) => {
-      const service = new WorkboardService(api.db);
-      void service;
       // Create a comment through the REST surface so the target is real.
       const created = await fetch(`${api.base}/api/items/${api.itemId}/comments`, {
         method: "POST",

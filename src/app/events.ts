@@ -5,7 +5,7 @@
 // publishers never block. Each subscriber owns a bounded queue: an overflow
 // (slow consumer) or a delivery error disconnects that subscriber.
 import type { Clock } from "../domain/types";
-import { systemClock } from "../domain/types";
+import { systemClock } from "../domain/types/systemClock";
 
 export type WorkboardEventType =
   | "item.created"
@@ -39,7 +39,7 @@ export interface SubscribeOptions {
   readonly maxQueueSize?: number;
 }
 
-export const DEFAULT_MAX_QUEUE_SIZE = 64;
+const DEFAULT_MAX_QUEUE_SIZE = 64;
 
 interface Subscription {
   readonly id: number;

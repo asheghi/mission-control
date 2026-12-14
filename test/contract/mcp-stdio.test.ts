@@ -8,14 +8,16 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDatabase } from "../../src/db/database";
+import { openDatabase } from "../../src/db/database/openDatabase";
+import { parseWorkPayload } from "../helpers/parseWorkPayload";
+import type { WorkPayload } from "../helpers/parseWorkPayload";
 
 const ENTRY = join(import.meta.dir, "../../src/entry.ts");
 
-function toolText(result: unknown): any {
+function toolText(result: unknown): WorkPayload {
   const typed = result as { content: Array<{ type: string; text?: string }>; isError?: boolean };
   expect(typed.isError ?? false, `tool error text: ${typed.content[0]?.text ?? "<none>"}`).toBe(false);
-  return JSON.parse(typed.content[0]?.text ?? "null");
+  return parseWorkPayload(typed.content[0]?.text ?? "null");
 }
 
 describe("stdio MCP server", () => {
@@ -69,7 +71,7 @@ describe("stdio MCP server", () => {
       expect(assigned.changedFields).toEqual(["assignee"]);
 
       const mine = toolText(await client.callTool({ name: "my_work", arguments: {} }));
-      expect(mine.items.map((entry: { item: { id: number } }) => entry.item.id)).toContain(created.item.id);
+      expect(mine.items.map((entry) => entry.item.id)).toContain(created.item.id);
     } finally {
       await client.close();
     }

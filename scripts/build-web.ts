@@ -39,10 +39,9 @@ try {
     );
   }
 
-  const [javascript, css] = await Promise.all([
-    javascriptOutputs[0]!.text(),
-    cssOutputs[0]!.text(),
-  ]);
+  const [javascriptOutput, cssOutput] = [javascriptOutputs[0], cssOutputs[0]];
+  if (!javascriptOutput || !cssOutput) throw new Error("Browser build produced no JavaScript or CSS output");
+  const [javascript, css] = await Promise.all([javascriptOutput.text(), cssOutput.text()]);
 
   if (javascript.length === 0 || css.length === 0) {
     throw new Error("Browser build produced an empty JavaScript or CSS artifact");

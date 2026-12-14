@@ -33,7 +33,8 @@ describe("WorkboardEventBroker", () => {
     expect(received).toHaveLength(1);
     expect(broker.subscriberCount()).toBe(1);
 
-    expect(unsubscribe()).toBeUndefined();
+    const callUnsubscribe: () => unknown = unsubscribe;
+    expect(callUnsubscribe()).toBeUndefined();
     unsubscribe(); // idempotent
     expect(broker.subscriberCount()).toBe(0);
 

@@ -10,10 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { initializeDatabase } from "../../src/db/database";
+import { initializeDatabase } from "../../src/db/database/initializeDatabase";
 import { WorkboardService } from "../../src/app/workboard";
-import { FilesystemBlobStore } from "../../src/storage/fs";
-import { buildMcpServer } from "../../src/mcp/tools";
+import { FilesystemBlobStore } from "../../src/storage/fs/FilesystemBlobStore";
+import { buildMcpServer } from "../../src/mcp/buildMcpServer";
 import type { Actor } from "../../src/domain/types";
 
 const PNG = readFileSync(join(import.meta.dir, "../fixtures/media/probe.png"));

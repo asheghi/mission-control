@@ -12,9 +12,10 @@ server.registerTool(
     description: "Echo a message back to the caller.",
     inputSchema: { message: z.string() },
   },
-  async ({ message }) => ({
-    content: [{ type: "text", text: message }],
-  }),
+  ({ message }) =>
+    Promise.resolve({
+      content: [{ type: "text", text: message }],
+    }),
 );
 
 await server.connect(new StdioServerTransport());

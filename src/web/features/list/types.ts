@@ -1,7 +1,5 @@
 import type { ParticipantKind, Priority, WorkItemType, WorkStatus } from "../../../domain/types";
 
-export const LIST_STATUSES = ["todo", "doing", "blocked", "done"] as const satisfies readonly WorkStatus[];
-
 export interface ListFilters {
   status: string;
   type: string;
@@ -23,7 +21,7 @@ export interface ListParticipant {
   readonly kind: ParticipantKind;
 }
 
-export interface ListAssignee extends ListParticipant {}
+export type ListAssignee = ListParticipant;
 
 /** The validated DTO subset consumed by the list UI. */
 export interface ListItem {
@@ -93,4 +91,22 @@ export interface ListState {
   readonly exportCsv: () => void;
   readonly loadMore: () => void;
   readonly retry: () => void;
+}
+
+export interface ListPage {
+  readonly items: readonly ListItem[];
+  readonly nextCursor: string | null;
+}
+
+export interface PlanningFields {
+  readonly dueDate: string | null;
+  readonly estimate: number | null;
+  readonly createdAt: string | null;
+  readonly updatedAt: string | null;
+  readonly closedAt: string | null;
+}
+
+export interface TablePage {
+  readonly items: readonly TableItem[];
+  readonly nextCursor: string | null;
 }

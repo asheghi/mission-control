@@ -1,4 +1,4 @@
-// Wire shapes the redesigned UI reads. They mirror src/app/dto.ts; kept as
+// Wire shapes the redesigned UI reads. They mirror src/app/dto/types.ts; kept as
 // plain interfaces so the browser bundle never imports server modules.
 import type { Priority, WorkItemType, WorkStatus } from "../../domain/types";
 

@@ -1,4 +1,4 @@
-import { WorkboardError } from "../domain/errors";
+import { WorkboardError } from "../domain/errors/WorkboardError";
 
 /**
  * A tool result.

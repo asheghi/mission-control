@@ -1,14 +1,14 @@
 import type { Database } from "bun:sqlite";
 import type { Clock } from "../domain/types";
-import { systemClock } from "../domain/types";
-import {
-  clearBlobDeletion,
-  deletePendingAttachment,
-  listBlobDeletions,
-  listPendingAttachments,
-  recordBlobDeletionFailure,
-} from "../db/repositories/attachments";
-import { DEFAULT_BLOB_DELETION_BATCH, DEFAULT_PENDING_GRACE_MS, MAX_DRAIN_ATTEMPTS } from "./attachment-support";
+import { systemClock } from "../domain/types/systemClock";
+import { clearBlobDeletion } from "../db/repositories/attachments/clearBlobDeletion";
+import { deletePendingAttachment } from "../db/repositories/attachments/deletePendingAttachment";
+import { listBlobDeletions } from "../db/repositories/attachments/listBlobDeletions";
+import { listPendingAttachments } from "../db/repositories/attachments/listPendingAttachments";
+import { recordBlobDeletionFailure } from "../db/repositories/attachments/recordBlobDeletionFailure";
+import { DEFAULT_BLOB_DELETION_BATCH } from "./attachment-support/DEFAULT_BLOB_DELETION_BATCH";
+import { DEFAULT_PENDING_GRACE_MS } from "./attachment-support/DEFAULT_PENDING_GRACE_MS";
+import { MAX_DRAIN_ATTEMPTS } from "./attachment-support/MAX_DRAIN_ATTEMPTS";
 import { boundedDiagnostic } from "../observability/diagnostic";
 import type { BlobStore } from "../storage/types";
 

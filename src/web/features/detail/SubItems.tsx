@@ -1,10 +1,18 @@
 import { useEffect, useState } from "preact/hooks";
 import type { WorkStatus } from "../../../domain/types";
-import { Avatar, Button, PropertyTrigger, STATUS_LABELS, StatusIcon, StatusPicker, TypeIcon, cn, toast } from "../../ui";
-import { openCreateItem } from "../../lib/bus";
-import { useDirectory } from "../../lib/directory";
-import * as api from "../../api.js";
-import { childProgress } from "./activity";
+import { Avatar } from "../../ui/primitives/Avatar";
+import { Button } from "../../ui/primitives/Button";
+import { PropertyTrigger } from "../../ui/work/PropertyTrigger";
+import { STATUS_LABELS } from "../../ui/work/statusLabels";
+import { StatusIcon } from "../../ui/work/StatusIcon";
+import { StatusPicker } from "../../ui/work/StatusPicker";
+import { TypeIcon } from "../../ui/work/TypeIcon";
+import { cn } from "../../ui/primitives/cn";
+import { toast } from "../../ui/toast/toast";
+import { openCreateItem } from "../../lib/bus/openCreateItem";
+import { useDirectory } from "../../lib/directory/useDirectory";
+import { updateItem } from "../../api/updateItem";
+import { childProgress } from "./activity/childProgress";
 import type { DetailItem, DetailState } from "./types";
 
 /**
@@ -34,7 +42,7 @@ export function SubItems({ detail }: { detail: DetailState }) {
 
   const setStatus = (child: DetailItem, status: WorkStatus): void => {
     setPending((current) => new Map(current).set(child.id, status));
-    void api.updateItem(child.id, { status }).then(
+    void updateItem(child.id, { status }).then(
       () => detail.reload(),
       (error: unknown) => {
         setPending((current) => {

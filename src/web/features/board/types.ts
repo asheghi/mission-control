@@ -1,14 +1,5 @@
 import type { ParticipantKind, Priority, WorkItemType, WorkStatus } from "../../../domain/types";
 
-export const BOARD_STATUSES = ["todo", "doing", "blocked", "done"] as const satisfies readonly WorkStatus[];
-
-export const BOARD_COLUMN_LABELS: Record<WorkStatus, string> = {
-  todo: "To do",
-  doing: "Doing",
-  blocked: "Blocked",
-  done: "Done",
-};
-
 export interface BoardLabel {
   readonly id: number;
   readonly name: string;

@@ -2,19 +2,21 @@
 // palette's `due=overdue`), the API query they produce, the planning-field
 // parser, compact timestamps, and the CSV export.
 import { describe, expect, test } from "bun:test";
-import { buildCsv, csvCell, csvFilename, CSV_COLUMNS } from "../../../src/web/features/list/csv";
-import { planningFromValue, tablePageFromResponse } from "../../../src/web/features/list/data";
-import {
-  activeFacetCount,
-  createListFilterStore,
-  emptyListFilters,
-  encodeListFiltersHash,
-  hasActiveListFilters,
-  listFiltersToQuery,
-  parseListFiltersHash,
-  sanitizeListFilters,
-} from "../../../src/web/features/list/filters";
-import { compactRelativeTime } from "../../../src/web/features/list/format";
+import { buildCsv } from "../../../src/web/features/list/csv/buildCsv";
+import { csvCell } from "../../../src/web/features/list/csv/csvCell";
+import { csvFilename } from "../../../src/web/features/list/csv/csvFilename";
+import { CSV_COLUMNS } from "../../../src/web/features/list/csv/CSV_COLUMNS";
+import { planningFromValue } from "../../../src/web/features/list/data/planningFromValue";
+import { tablePageFromResponse } from "../../../src/web/features/list/data/tablePageFromResponse";
+import { activeFacetCount } from "../../../src/web/features/list/filters/activeFacetCount";
+import { createListFilterStore } from "../../../src/web/features/list/filters/createListFilterStore";
+import { emptyListFilters } from "../../../src/web/features/list/filters/emptyListFilters";
+import { encodeListFiltersHash } from "../../../src/web/features/list/filters/encodeListFiltersHash";
+import { hasActiveListFilters } from "../../../src/web/features/list/filters/hasActiveListFilters";
+import { listFiltersToQuery } from "../../../src/web/features/list/filters/listFiltersToQuery";
+import { parseListFiltersHash } from "../../../src/web/features/list/filters/parseListFiltersHash";
+import { sanitizeListFilters } from "../../../src/web/features/list/filters/sanitizeListFilters";
+import { compactRelativeTime } from "../../../src/web/features/list/compactRelativeTime";
 import type { TableItem } from "../../../src/web/features/list/types";
 
 describe("list filter hash", () => {
@@ -74,7 +76,7 @@ describe("createListFilterStore", () => {
     e.data.set("workboard.filters", JSON.stringify({ status: "done" }));
     const store = createListFilterStore(e);
     expect(store.load()).toEqual({ ...emptyListFilters(), due: "overdue" });
-    expect(JSON.parse(e.data.get("workboard.filters")!).due).toBe("overdue");
+    expect((JSON.parse(e.data.get("workboard.filters")!) as { due: string }).due).toBe("overdue");
   });
 
   test("a bare route restores stored filters and reflects them in the URL", () => {
