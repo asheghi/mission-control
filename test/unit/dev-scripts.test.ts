@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { ENTRY } from "../../scripts/dev-common/ENTRY";
 import { devOrigin } from "../../scripts/dev-common/devOrigin";
 import { parseOptions } from "../../scripts/dev-common/parseOptions";
 import { tokenAcceptedOnOrigin } from "../../scripts/dev-probe/tokenAcceptedOnOrigin";
 
 describe("development options", () => {
+  test("the CLI entry the dev scripts spawn exists", () => {
+    // A runtime path is invisible to tsc and lint; moving the module broke it once.
+    expect(existsSync(ENTRY), ENTRY).toBe(true);
+  });
   test("seed is a switch and value options are strict", () => {
     const options = parseOptions(["--", "--seed", "--port", "8765", "--route", "#/board"]);
     expect(options.seed).toBe(true);
