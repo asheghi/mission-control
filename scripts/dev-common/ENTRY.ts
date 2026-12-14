@@ -5,4 +5,4 @@
 
 import { resolve } from "node:path";
 
-export const ENTRY = resolve(import.meta.dir, "..", "src", "entry.ts");
+export const ENTRY = resolve(import.meta.dir, "..", "..", "src", "entry.ts");
