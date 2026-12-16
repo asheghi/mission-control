@@ -17,18 +17,29 @@ import { PropertyTrigger } from "../../../ui/work/PropertyTrigger";
 import { STATUS_LABELS } from "../../../ui/work/statusLabels";
 import { StatusIcon } from "../../../ui/work/StatusIcon";
 import { StatusPicker } from "../../../ui/work/StatusPicker";
+import { TypeBadge } from "../../../ui/work/TypeBadge";
 import { TypeIcon } from "../../../ui/work/TypeIcon";
+import type { ListColumnId } from "../columns/types";
 import { compactRelativeTime } from "../compactRelativeTime";
 import type { ListState, TableItem } from "../types";
 import { labelColor } from "./labelColor";
 import { PropCell } from "./PropCell";
 const MAX_INLINE_LABELS = 2;
 
-export function ItemRow({ item, list, directory }: { item: TableItem; list: ListState; directory: Directory }) {
+function TimeCell({ class: className, at, verb }: { class: string; at: string | null; verb: string }) {
+  return (
+    <td class={className}>
+      {at !== null ? <time dateTime={at} title={`${verb} ${absoluteTime(at)}`}>{compactRelativeTime(at)}</time> : null}
+    </td>
+  );
+}
+
+export function ItemRow({ item, list, directory, columns }: { item: TableItem; list: ListState; directory: Directory; columns: ReadonlySet<ListColumnId> }) {
+  const show = (id: ListColumnId): boolean => columns.has(id);
   const selected = list.selected.has(item.id);
   const href = `#/item/${item.id}`;
-  const shown = item.labels.slice(0, MAX_INLINE_LABELS);
-  const hidden = item.labels.length - shown.length;
+  const shown = show("labels") ? item.labels.slice(0, MAX_INLINE_LABELS) : [];
+  const hidden = show("labels") ? item.labels.length - shown.length : 0;
   const done = item.status === "done";
 
   // A click on the row's empty space opens the item; controls keep their own
@@ -53,7 +64,7 @@ export function ItemRow({ item, list, directory }: { item: TableItem; list: List
           onChange={(event) => list.toggleSelected(item.id, event.currentTarget.checked)}
         />
       </td>
-      <td class="wl-col-id"><a class="list-item-id" href={href} tabIndex={-1}>{item.id}</a></td>
+      {show("id") ? <td class="wl-col-id"><a class="list-item-id" href={href} tabIndex={-1}>{item.id}</a></td> : null}
       <td class="wl-col-title">
         <div class="wl-title">
           <TypeIcon type={item.type} />
@@ -66,7 +77,8 @@ export function ItemRow({ item, list, directory }: { item: TableItem; list: List
           ) : null}
         </div>
       </td>
-      <PropCell class="wl-col-status">
+      {show("type") ? <td class="wl-col-type"><TypeBadge type={item.type} /></td> : null}
+      {show("status") ? <PropCell class="wl-col-status">
         <StatusPicker
           value={item.status}
           onChange={(status) => list.updateRow(item.id, { status }, { status })}
@@ -77,8 +89,8 @@ export function ItemRow({ item, list, directory }: { item: TableItem; list: List
             </PropertyTrigger>
           )}
         />
-      </PropCell>
-      <PropCell class="wl-col-priority">
+      </PropCell> : null}
+      {show("priority") ? <PropCell class="wl-col-priority">
         <PriorityPicker
           value={item.priority}
           onChange={(priority) => list.updateRow(item.id, { priority }, { priority })}
@@ -88,8 +100,8 @@ export function ItemRow({ item, list, directory }: { item: TableItem; list: List
             </PropertyTrigger>
           )}
         />
-      </PropCell>
-      <PropCell class="wl-col-assignee">
+      </PropCell> : null}
+      {show("assignee") ? <PropCell class="wl-col-assignee">
         <AssigneePicker
           value={item.assignee?.id ?? null}
           onChange={(assigneeId) => {
@@ -113,8 +125,8 @@ export function ItemRow({ item, list, directory }: { item: TableItem; list: List
             );
           }}
         />
-      </PropCell>
-      <PropCell class="wl-col-due">
+      </PropCell> : null}
+      {show("due") ? <PropCell class="wl-col-due">
         <DueDatePicker
           value={item.dueDate}
           onChange={(dueDate) => list.updateRow(item.id, { dueDate }, { dueDate })}
@@ -124,8 +136,8 @@ export function ItemRow({ item, list, directory }: { item: TableItem; list: List
             </PropertyTrigger>
           )}
         />
-      </PropCell>
-      <PropCell class="wl-col-estimate">
+      </PropCell> : null}
+      {show("estimate") ? <PropCell class="wl-col-estimate">
         <EstimatePicker
           value={item.estimate}
           onChange={(estimate) => list.updateRow(item.id, { estimate }, { estimate })}
@@ -135,10 +147,9 @@ export function ItemRow({ item, list, directory }: { item: TableItem; list: List
             </PropertyTrigger>
           )}
         />
-      </PropCell>
-      <td class="wl-col-updated">
-        {item.updatedAt !== null ? <time dateTime={item.updatedAt} title={`Updated ${absoluteTime(item.updatedAt)}`}>{compactRelativeTime(item.updatedAt)}</time> : null}
-      </td>
+      </PropCell> : null}
+      {show("created") ? <TimeCell class="wl-col-created" at={item.createdAt} verb="Created" /> : null}
+      {show("updated") ? <TimeCell class="wl-col-updated" at={item.updatedAt} verb="Updated" /> : null}
     </tr>
   );
 }

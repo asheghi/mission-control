@@ -10,7 +10,7 @@ function TopLevelErrorBoundary() {
     return (
       <main class="content">
         <div class="error-banner" role="alert">
-          <p>MissionControl could not render this page.</p>
+          <p>Tachikoma could not render this page.</p>
           <button type="button" onClick={resetError}>Retry</button>
         </div>
       </main>

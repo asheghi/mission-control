@@ -9,7 +9,7 @@ import { flag } from "./flag";
 import { printJson } from "./printJson";
 
 export function runList(ctx: CommandContext, rest: readonly string[]): number {
-  const args = parseArgs(rest, new Set(["status", "type", "assignee", "label", "q", "limit", "cursor", "due-before"]));
+  const args = parseArgs(rest, new Set(["status", "type", "assignee", "label", "q", "limit", "cursor", "due-before", "priority", "due-from", "due-to", "sort"]));
   const db = openInitializedDb(ctx);
   try {
     const service = new WorkboardService(db);
@@ -21,6 +21,10 @@ export function runList(ctx: CommandContext, rest: readonly string[]): number {
       ...(value(args, "label") !== undefined ? { label: value(args, "label") } : {}),
       ...(value(args, "q") !== undefined ? { q: value(args, "q") } : {}),
       ...(value(args, "due-before") !== undefined ? { dueBefore: value(args, "due-before") } : {}),
+      ...(value(args, "priority") !== undefined ? { priority: value(args, "priority") } : {}),
+      ...(value(args, "due-from") !== undefined ? { dueFrom: value(args, "due-from") } : {}),
+      ...(value(args, "due-to") !== undefined ? { dueTo: value(args, "due-to") } : {}),
+      ...(value(args, "sort") !== undefined ? { sort: value(args, "sort") } : {}),
       ...(value(args, "limit") !== undefined ? { limit: Number(value(args, "limit")) } : {}),
       ...(value(args, "cursor") !== undefined ? { cursor: value(args, "cursor") } : {}),
     };

@@ -206,3 +206,76 @@
 
 /* Wide screens spell out "Unassigned"; narrower ones keep just the dashed avatar. */
 @media (max-width: 1599px) { .wl .wl-unassigned-text { display: none; } }
+
+/* ------------------------------------------------- Toolbar end: views, columns */
+/* Search, facets, and the view menus share one row; the facets wrap inside
+   their own box instead of pushing the menus onto a line of their own. */
+.wl .wl-toolbar { flex-wrap: nowrap; align-items: flex-start; }
+.wl .wl-toolbar .wl-facets { flex: 1 1 0; }
+.wl .wl-toolbar-end { display: flex; flex: none; align-items: center; gap: 0.5rem; margin-left: auto; }
+@media (max-width: 900px) {
+  .wl .wl-toolbar { flex-wrap: wrap; }
+  .wl .wl-toolbar .wl-facets { flex-basis: 100%; }
+}
+.wl .wl-views-trigger, .wl .wl-columns-trigger { height: 2rem; max-width: 12rem; }
+.wl-facet.is-overdue { border-style: solid; border-color: color-mix(in oklch, var(--danger) 35%, transparent); background: var(--danger-subtle); color: var(--danger); }
+.wl-facet.is-overdue .icon { color: var(--danger); }
+
+/* --------------------------------------------------------- Date facet popover */
+.wl-date-facet, .wl-views, .wl-columns { display: flex; flex-direction: column; padding: 0.25rem; font-size: 0.8125rem; }
+.wl-date-heading { margin: 0; padding: 0.375rem 0.5rem 0.25rem; color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.wl-date-presets { display: flex; flex-direction: column; padding-bottom: 0.25rem; border-bottom: 1px solid var(--border); }
+.wl-date-preset, .wl-view-apply {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; min-height: 2rem; padding: 0 0.5rem;
+  border: 0; border-radius: calc(var(--radius) - 4px); background: transparent; box-shadow: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer;
+}
+.wl-date-preset:hover, .wl-date-preset:focus-visible, .wl-view-apply:hover, .wl-view-apply:focus-visible { outline: none; background: var(--accent); }
+.wl-date-preset.is-selected { font-weight: 500; }
+.wl-date-range { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.25rem 0 0.375rem; }
+.wl-date-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; padding: 0 0.5rem; }
+.wl-date-inputs label { display: flex; flex-direction: column; gap: 0.25rem; color: var(--muted-foreground); font-size: 0.75rem; }
+.wl-date-inputs .ui-input { height: 2rem; padding: 0 0.375rem; font-size: 0.75rem; }
+.wl-date-apply { margin: 0.125rem 0.5rem 0; }
+
+/* -------------------------------------------------------------- Saved views */
+.wl-views-empty { margin: 0; padding: 0.25rem 0.5rem 0.5rem; color: var(--muted-foreground); font-size: 0.75rem; line-height: 1.4; }
+.wl-views-list { display: flex; flex-direction: column; margin: 0; padding: 0 0 0.25rem; list-style: none; border-bottom: 1px solid var(--border); }
+.wl-views-list li { display: flex; align-items: center; gap: 0.125rem; }
+.wl-view-apply { justify-content: flex-start; flex: 1; min-width: 0; }
+.wl-view-apply span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-view-apply .icon { flex: none; color: var(--muted-foreground); }
+.wl-views-list li.is-active .wl-view-apply { font-weight: 500; }
+.wl-view-delete {
+  display: grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border: 0; border-radius: calc(var(--radius) - 4px);
+  background: transparent; color: var(--muted-foreground); cursor: pointer; opacity: 0.6;
+}
+.wl-view-delete:hover, .wl-view-delete:focus-visible { outline: none; opacity: 1; background: var(--danger-subtle); color: var(--danger); }
+.wl-views-save { display: flex; gap: 0.375rem; padding: 0.5rem 0.25rem 0.25rem; }
+.wl-views-save .ui-input { height: 2rem; font-size: 0.8125rem; }
+
+/* ------------------------------------------------------------ Columns menu */
+.wl-column-option { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; padding: 0 0.5rem; border-radius: calc(var(--radius) - 4px); cursor: pointer; }
+.wl-column-option:hover { background: var(--accent); }
+.wl-columns .wl-facet-clear { margin-top: 0.25rem; border-top: 1px solid var(--border); }
+
+/* --------------------------------------------------------- Sortable headers */
+.wl .wl-table th.wl-sortable { padding-left: 0.25rem; }
+.wl .wl-table th.wl-col-title.wl-sortable { padding-left: 0.125rem; }
+.wl-sort {
+  display: inline-flex; align-items: center; gap: 0.25rem; height: 1.75rem; max-width: 100%; margin: 0; padding: 0 0.375rem;
+  border: 0; border-radius: calc(var(--radius) - 4px); background: transparent; color: inherit; font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.wl-sort:hover { background: var(--accent); color: var(--foreground); }
+.wl-sort:focus-visible { outline: none; box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 60%, transparent); }
+.wl-sort:disabled { cursor: default; opacity: 0.6; }
+.wl-sort-icon { flex: none; opacity: 0; transition: opacity 120ms var(--ease); }
+.wl-sort:hover .wl-sort-icon, .wl-sort:focus-visible .wl-sort-icon { opacity: 0.6; }
+.wl-sortable.is-sorted .wl-sort { color: var(--foreground); }
+.wl-sortable.is-sorted .wl-sort-icon { opacity: 1; }
+.wl .wl-sort .wl-th-icon { padding-left: 0; }
+
+/* ------------------------------------------------------------- New columns */
+.wl .wl-col-type { width: 6.5rem; }
+.wl .wl-col-created { width: 5.5rem; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); font-size: 0.75rem; }
+.wl .wl-col-priority { width: 3.25rem; }
+.wl .wl-col-estimate { width: 4.5rem; }

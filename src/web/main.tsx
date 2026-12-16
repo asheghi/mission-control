@@ -23,6 +23,6 @@ consumeTokenFromHash();
 
 const app = document.getElementById("app");
 
-if (app === null) throw new Error("MissionControl application host is missing");
+if (app === null) throw new Error("Tachikoma application host is missing");
 
 render(<App />, app);

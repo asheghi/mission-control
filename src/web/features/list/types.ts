@@ -1,13 +1,26 @@
 import type { ParticipantKind, Priority, WorkItemType, WorkStatus } from "../../../domain/types";
 
+/**
+ * The All-work view state that lives in the URL. Every value is a string so
+ * the hash round-trips losslessly; "" means "not set".
+ */
 export interface ListFilters {
+  /** Comma list of statuses (any matches). */
   status: string;
+  /** Comma list of work-item types. */
   type: string;
+  /** Comma list of priorities 0–3. */
+  priority: string;
   assignee: string;
   label: string;
   q: string;
-  /** "" or "overdue" (unfinished work due before today). */
+  /** A due-date facet: a preset (`overdue`, `next7`, `none`, …) or `from..to`. */
   due: string;
+  /** Created / updated facets: a preset (`7d`, …) or `from..to`. */
+  created: string;
+  updated: string;
+  /** `field` or `-field` (descending); "" is the default, most recently updated first. */
+  sort: string;
 }
 
 export interface ListLabel {
@@ -80,6 +93,8 @@ export interface ListState {
   readonly error: string;
   readonly notice: string;
   readonly setFilter: (key: keyof ListFilters, value: string) => void;
+  /** Swap in a whole filter set at once (a saved view). */
+  readonly replaceFilters: (next: ListFilters) => void;
   readonly setSearchDraft: (value: string) => void;
   readonly searchDraft: string;
   readonly clearFilters: () => void;

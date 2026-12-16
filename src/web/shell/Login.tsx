@@ -6,6 +6,7 @@ import { Icon } from "../ui/icons/Icon";
 import { safeErrorMessage } from "./safe-error";
 import { ThemeControl, type ThemeControlProps } from "./ThemeControl";
 import { validCurrentHash } from "./validCurrentHash";
+import { BrandMark } from "./BrandMark";
 
 interface LoginProps extends ThemeControlProps {
   onSignedIn: (hash: string) => void;
@@ -55,15 +56,15 @@ export function Login({ onSignedIn, theme, onToggle }: LoginProps) {
     <div class="auth-shell">
       <div class="auth-header">
         <div class="auth-brand" aria-hidden="true">
-          <span class="brand-mark"><span /><span /><span /></span>
-          <span>MissionControl</span>
+          <BrandMark />
+          <span>Tachikoma</span>
         </div>
         <ThemeControl theme={theme} onToggle={onToggle} />
       </div>
       <form class="ui-card login" onSubmit={(event) => void submit(event)}>
         <div class="login-heading">
           <span class="login-icon"><Icon name="layers" size={20} /></span>
-          <h1>Sign in to MissionControl</h1>
+          <h1>Sign in to Tachikoma</h1>
           <p>Paste the access token issued for your participant.</p>
         </div>
         <div class="ui-field">

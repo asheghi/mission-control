@@ -228,7 +228,12 @@ workboard list --status doing --assignee claude --label bug --q "login"
 
 - Filters: `--status todo|doing|blocked|done`, `--assignee <name|id|unassigned>`,
   `--label <name>`, `--q <text>`, `--due-before <YYYY-MM-DD>` (unfinished
-  items due before that day — pass today for "overdue"), `--limit <1-100>`.
+  items due before that day — pass today for "overdue"), `--priority 0,1`,
+  `--due-from`/`--due-to <YYYY-MM-DD>` (inclusive, any status),
+  `--limit <1-100>`. `--status` also takes a comma list (`todo,doing`).
+- Sort: `--sort <field>` or `--sort -<field>` for descending — `updated`
+  (default `-updated`), `created`, `due`, `priority`, `title`, `status`,
+  `type`, `estimate`, `assignee`, `id`.
 - Paginate: the footer prints `— next page: --cursor <cursor>`; pass that
   value back via `--cursor`.
 
@@ -359,7 +364,7 @@ without session state.
 | Tool | What it does |
 |---|---|
 | `my_work` | The agent's queue: items assigned to or mentioning it, open items first, then most recently updated. Supports `limit` (1–100) and `cursor`. |
-| `list_work` | Filter the board: `type` (`feature|user_story|bug|task`), `status`, `assignee` (name, numeric id, or `"unassigned"`), `label`, `q`, `dueBefore` (YYYY-MM-DD; unfinished items due before it), `limit`, `cursor`. Unknown assignee names return an empty result, not an error. |
+| `list_work` | Filter the board: `type` (`feature|user_story|bug|task`), `status`, `priority` (array of 0–3), `assignee` (name, numeric id, or `"unassigned"`), `label`, `q` (title/body text, or `#id`), `dueBefore` (YYYY-MM-DD; unfinished items due before it), `dueFrom`/`dueTo` (inclusive, any status), `hasDueDate`, `createdAfter`/`createdBefore` and `updatedAfter`/`updatedBefore` (ISO-8601 instants, after inclusive, before exclusive), `sort`, `limit`, `cursor`. Unknown assignee names return an empty result, not an error. |
 | `get_work` | One item by numeric `id`, including parent, children, relationships, comments, and history. |
 | `create_work` | `title` (required, ≤120 chars), optional `type`, `body` (≤10 000), `priority` 0–3, `assigneeId` (participant id or null), `parentId`, `labels` (array of names — must exist), `dueDate` (YYYY-MM-DD), `estimate` (0–999 points). A `task` requires `parentId`. |
 | `update_work` | Partial patch by `id`, including `type` and `parentId`; only provided fields change; `assigneeId: null` unassigns; `parentId: null` moves to root (rejected for tasks); `labels` replaces the whole set; `dueDate`/`estimate` set or (with `null`) clear. |
@@ -395,7 +400,7 @@ the credential binds the actor).
 | Method & path | Purpose |
 |---|---|
 | `GET /api/health` | Liveness |
-| `GET /api/items` | List (same filters as CLI: `type`, `status`, `assignee`, `label`, `q`, `dueBefore`, `limit`, `cursor`) |
+| `GET /api/items` | List. Filters: `type`, `status`, `priority` (each accepts a comma list, e.g. `status=todo,doing`), `assignee`, `label`, `q` (title/body text; `42` or `#42` also matches item 42), `dueBefore`, `dueFrom`, `dueTo`, `hasDueDate=true\|false`, `createdAfter`, `createdBefore`, `updatedAfter`, `updatedBefore`. `sort` is one of `updated`, `created`, `due`, `priority`, `title`, `status`, `type`, `estimate`, `assignee`, `id`, with a `-` prefix for descending (default `-updated`; items without a due date, estimate, or assignee sort last). Paginate with `limit` + `cursor`; a cursor is only valid for the sort that issued it. |
 | `GET /api/backlog` | All unfinished items in backlog order — uncapped, unpaginated |
 | `POST /api/items` | Create |
 | `GET /api/items/:id` | Detail with parent, children, relationships, comments + history |

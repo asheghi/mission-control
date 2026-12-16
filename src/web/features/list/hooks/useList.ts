@@ -12,7 +12,7 @@ import { useRowUpdate } from "./useRowUpdate";
 export function useList(props: ListViewProps): ListState {
   const { core, values } = useListCore(props);
   const scheduleRefresh = useListRefresh(core);
-  const { setFilter, clearFilters } = useListFilters(core, scheduleRefresh, values.searchDraft);
+  const { setFilter, replaceFilters, clearFilters } = useListFilters(core, scheduleRefresh, values.searchDraft);
   const { toggleSelected, toggleAll, clearSelection } = useListSelection(core, values.bulkBusy);
   const updateRow = useRowUpdate(core);
   const bulkApply = useBulkApply(core, scheduleRefresh, values.bulkBusy);
@@ -49,6 +49,7 @@ export function useList(props: ListViewProps): ListState {
     error: values.error,
     notice: values.notice,
     setFilter,
+    replaceFilters,
     setSearchDraft: core.setSearchDraft,
     searchDraft: values.searchDraft,
     clearFilters,

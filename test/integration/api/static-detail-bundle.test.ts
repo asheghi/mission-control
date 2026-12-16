@@ -276,12 +276,12 @@ describe("typed detail bundle (Phase E)", () => {
     const html = STATIC_ASSETS["/"]!.body;
 
     // The Phase B branding contract is unchanged by Phase E.
-    expect(js).toContain("MissionControl");
-    expect(js).toContain("MissionControl home");
+    expect(js).toContain("Tachikoma");
+    expect(js).toContain("Tachikoma home");
     expect(js).toContain("Primary navigation");
     expect(js).toContain("Sign out");
     expect(js).toContain("live-indicator");
-    expect(html).toContain("<title>MissionControl</title>");
+    expect(html).toContain("<title>Tachikoma</title>");
     expect(html).toContain('id="app"');
 
     // And the Phase A placeholder shell is still absent.

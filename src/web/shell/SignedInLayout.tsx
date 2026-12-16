@@ -82,7 +82,7 @@ export function SignedInLayout({ hash, navEntries, active, live, theme, onToggle
           <Button variant="ghost" size="icon-sm" aria-label="Open navigation" onClick={() => { setMobileNavOpen(true); }}>
             <Icon name="sidebar" size={16} />
           </Button>
-          <span class="mobile-title">MissionControl</span>
+          <span class="mobile-title">Tachikoma</span>
           <Button variant="ghost" size="icon-sm" aria-label="Search" onClick={() => { openCommandPalette(); }}><Icon name="search" size={16} /></Button>
           <Button size="icon-sm" aria-label="New item" onClick={() => { openCreateItem(); }}><Icon name="plus" size={16} /></Button>
         </header>

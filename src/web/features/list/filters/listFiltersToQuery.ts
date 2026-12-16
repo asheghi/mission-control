@@ -1,18 +1,22 @@
 import type { ListFilters } from "../types";
+import { dateFacetQuery } from "./dates/dateFacetQuery";
 
 /**
  * The `GET /api/items` query for a filter set. `today` is the user's local
- * calendar date: "overdue" means due strictly before it (the server also
- * limits `dueBefore` to unfinished work).
+ * calendar date: relative presets ("overdue", "last 7 days") are resolved
+ * against it on every request, so a bookmarked view never goes stale.
  */
 export function listFiltersToQuery(filters: ListFilters, today: string): Record<string, string> {
   const query: Record<string, string> = {};
-  if (filters.status !== "") query.status = filters.status;
-  if (filters.type !== "") query.type = filters.type;
-  if (filters.assignee !== "") query.assignee = filters.assignee;
-  if (filters.label !== "") query.label = filters.label;
+  for (const key of ["status", "type", "priority", "assignee", "label", "sort"] as const) {
+    if (filters[key] !== "") query[key] = filters[key];
+  }
   const q = filters.q.trim();
   if (q !== "") query.q = q;
-  if (filters.due === "overdue") query.dueBefore = today;
-  return query;
+  return {
+    ...query,
+    ...dateFacetQuery("due", filters.due, today),
+    ...dateFacetQuery("created", filters.created, today),
+    ...dateFacetQuery("updated", filters.updated, today),
+  };
 }

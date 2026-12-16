@@ -1,5 +1,8 @@
 # Agent Workboard
 
+The web UI is branded **Tachikoma**. The executable, CLI, and data files keep
+the `workboard` name for now.
+
 A simple backlog for a project where humans **and** AI agents do the work.
 
 Add work items, assign them, comment on them, track them to done. The only

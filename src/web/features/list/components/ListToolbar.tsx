@@ -1,64 +1,39 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import { WORK_ITEM_TYPE_LABELS } from "../../../../domain/types/WORK_ITEM_TYPE_LABELS";
 import { useDirectory } from "../../../lib/directory/useDirectory";
-import { Avatar } from "../../../ui/primitives/Avatar";
 import { Button } from "../../../ui/primitives/Button";
-import { cn } from "../../../ui/primitives/cn";
 import { Icon } from "../../../ui/icons/Icon";
 import { Input } from "../../../ui/primitives/Input";
+import { PRIORITY_LABELS } from "../../../ui/work/priorityLabels";
+import { PRIORITY_ORDER } from "../../../ui/work/priorityOrder";
+import { PriorityIcon } from "../../../ui/work/PriorityIcon";
 import { STATUS_LABELS } from "../../../ui/work/statusLabels";
 import { STATUS_ORDER } from "../../../ui/work/statusOrder";
 import { StatusIcon } from "../../../ui/work/StatusIcon";
 import { TYPE_ORDER } from "../../../ui/work/typeOrder";
 import { TypeIcon } from "../../../ui/work/TypeIcon";
+import type { ColumnVisibility } from "../columns/types";
 import { hasActiveListFilters } from "../filters/hasActiveListFilters";
 import type { ListState } from "../types";
+import { assigneeOptions } from "./assigneeOptions";
+import { ColumnsMenu } from "./ColumnsMenu";
+import { DateFacetFilter } from "./DateFacetFilter";
 import { FacetedFilter } from "./FacetedFilter";
-import type { FacetOption } from "./types";
-export function ListToolbar({ list }: { list: ListState }) {
+import { SavedViewsMenu } from "./SavedViewsMenu";
+import { useSlashToFocus } from "./useSlashToFocus";
+
+export function ListToolbar({ list, columns }: { list: ListState; columns: ColumnVisibility }) {
   const directory = useDirectory();
   const searchRef = useRef<HTMLInputElement>(null);
   const active = hasActiveListFilters(list.filters) || list.searchDraft.trim() !== "";
   const disabled = list.bulkBusy;
-
-  // "/" focuses search, as in most data tables (never while typing elsewhere).
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target !== null && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
-      event.preventDefault();
-      searchRef.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
-
-  const me = directory.me;
-  const assigneeOptions: FacetOption[] = [
-    ...(me !== null ? [{
-      value: String(me.id),
-      label: `Me (${me.name})`,
-      keywords: "me mine myself",
-      icon: <Avatar name={me.name} kind={me.kind} color={me.avatarColor} size="xs" />,
-    }] : []),
-    { value: "unassigned", label: "Unassigned", keywords: "none nobody", icon: <span class="ui-avatar ui-avatar-xs ui-avatar-empty"><Icon name="user" size={10} /></span> },
-    ...directory.participants
-      .filter((participant) => participant.id !== me?.id)
-      .map((participant) => ({
-        value: String(participant.id),
-        label: participant.name,
-        keywords: participant.kind,
-        group: participant.kind === "agent" ? "Agents" : "People",
-        icon: <Avatar name={participant.name} kind={participant.kind} color={participant.avatarColor} size="xs" />,
-      })),
-  ];
+  useSlashToFocus(searchRef);
 
   return (
     <div class="page-toolbar list-toolbar wl-toolbar" role="search" aria-label="Filter work items">
       <label class="wl-search">
         <Icon name="search" size={15} class="wl-search-icon" />
-        <span class="sr-only">Search titles</span>
+        <span class="sr-only">Search titles, descriptions, and IDs</span>
         <Input
           elementRef={searchRef}
           type="search"
@@ -67,7 +42,7 @@ export function ListToolbar({ list }: { list: ListState }) {
           class="search-field"
           value={list.searchDraft}
           disabled={disabled}
-          placeholder="Filter by title…"
+          placeholder="Search title, text, or #id…"
           onInput={(event) => list.setSearchDraft(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape" && list.searchDraft !== "") {
@@ -81,6 +56,7 @@ export function ListToolbar({ list }: { list: ListState }) {
         <FacetedFilter
           facet="status"
           title="Status"
+          multiple
           value={list.filters.status}
           disabled={disabled}
           onChange={(value) => list.setFilter("status", value)}
@@ -89,10 +65,20 @@ export function ListToolbar({ list }: { list: ListState }) {
         <FacetedFilter
           facet="type"
           title="Type"
+          multiple
           value={list.filters.type}
           disabled={disabled}
           onChange={(value) => list.setFilter("type", value)}
           options={TYPE_ORDER.map((type) => ({ value: type, label: WORK_ITEM_TYPE_LABELS[type], icon: <TypeIcon type={type} /> }))}
+        />
+        <FacetedFilter
+          facet="priority"
+          title="Priority"
+          multiple
+          value={list.filters.priority}
+          disabled={disabled}
+          onChange={(value) => list.setFilter("priority", value)}
+          options={PRIORITY_ORDER.map((priority) => ({ value: String(priority), label: PRIORITY_LABELS[priority], icon: <PriorityIcon priority={priority} /> }))}
         />
         <FacetedFilter
           facet="assignee"
@@ -100,7 +86,7 @@ export function ListToolbar({ list }: { list: ListState }) {
           value={list.filters.assignee}
           disabled={disabled}
           onChange={(value) => list.setFilter("assignee", value)}
-          options={assigneeOptions}
+          options={assigneeOptions(directory)}
         />
         <FacetedFilter
           facet="label"
@@ -114,23 +100,18 @@ export function ListToolbar({ list }: { list: ListState }) {
             icon: <span class="label-dot" style={`background:${label.color}`} />,
           }))}
         />
-        <button
-          type="button"
-          class={cn("wl-facet", "wl-toggle", list.filters.due === "overdue" && "is-active")}
-          data-facet="due"
-          aria-pressed={list.filters.due === "overdue"}
-          disabled={disabled}
-          title="Unfinished work due before today"
-          onClick={() => list.setFilter("due", list.filters.due === "overdue" ? "" : "overdue")}
-        >
-          <Icon name="clock" size={14} />
-          <span>Overdue</span>
-        </button>
+        <DateFacetFilter field="due" title="Due" value={list.filters.due} disabled={disabled} onChange={(value) => list.setFilter("due", value)} />
+        <DateFacetFilter field="created" title="Created" value={list.filters.created} disabled={disabled} onChange={(value) => list.setFilter("created", value)} />
+        <DateFacetFilter field="updated" title="Updated" value={list.filters.updated} disabled={disabled} onChange={(value) => list.setFilter("updated", value)} />
         {active ? (
           <Button variant="ghost" size="sm" class="clear-filters wl-reset" iconRight="x" disabled={disabled} onClick={list.clearFilters}>
             Reset
           </Button>
         ) : null}
+      </div>
+      <div class="wl-toolbar-end">
+        <SavedViewsMenu list={list} />
+        <ColumnsMenu columns={columns} />
       </div>
     </div>
   );

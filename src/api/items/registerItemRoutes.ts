@@ -8,26 +8,20 @@ import { parseIdParam } from "./parseIdParam";
 import { single } from "./single";
 import type { ItemRouteDeps } from "./types";
 
+const RAW_QUERY_KEYS = [
+  "status", "type", "priority", "assignee", "label", "q", "dueBefore", "dueFrom", "dueTo", "hasDueDate",
+  "createdAfter", "createdBefore", "updatedAfter", "updatedBefore", "sort", "cursor",
+] as const;
+
 export function registerItemRoutes(router: HttpRouter, deps: ItemRouteDeps): void {
   router.add("GET", "/api/items", (ctx) => {
-    const status = single(ctx.url, "status");
-    const type = single(ctx.url, "type");
-    const assignee = single(ctx.url, "assignee");
-    const label = single(ctx.url, "label");
-    const q = single(ctx.url, "q");
-    const dueBefore = single(ctx.url, "dueBefore");
+    const raw: { -readonly [K in keyof RawItemQuery]: RawItemQuery[K] } = {};
+    for (const key of RAW_QUERY_KEYS) {
+      const value = single(ctx.url, key);
+      if (value !== undefined) raw[key] = value;
+    }
     const limit = single(ctx.url, "limit");
-    const cursor = single(ctx.url, "cursor");
-    const raw: RawItemQuery = {
-      ...(status !== undefined ? { status } : {}),
-      ...(type !== undefined ? { type } : {}),
-      ...(assignee !== undefined ? { assignee } : {}),
-      ...(label !== undefined ? { label } : {}),
-      ...(q !== undefined ? { q } : {}),
-      ...(dueBefore !== undefined ? { dueBefore } : {}),
-      ...(limit !== undefined ? { limit: Number(limit) } : {}),
-      ...(cursor !== undefined ? { cursor } : {}),
-    };
+    if (limit !== undefined) raw.limit = Number(limit);
 
     const { filter, emptyResult } = resolveItemQuery(deps.service, ctx.actor, raw);
     if (emptyResult) {

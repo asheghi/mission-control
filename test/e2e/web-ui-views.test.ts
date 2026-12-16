@@ -163,6 +163,18 @@ describe("web UI in a real browser", () => {
       description: "the unfiltered first page",
     });
 
+    // A header click sorts on the server, marks the column, and lands in the URL.
+    await ui.page.click(`.list-table th[data-sort="title"] button`);
+    await ui.page.waitFor(`location.hash.includes("sort=title")`, { description: "the sort in the URL" });
+    await ui.page.waitFor(
+      `(() => {
+         const titles = [...document.querySelectorAll(".list-table tbody tr[data-id] .list-item-title")].map((el) => el.textContent.toLowerCase());
+         return titles.length === 25 && titles.every((title, index) => index === 0 || titles[index - 1] <= title);
+       })()`,
+      { description: "rows in title order" },
+    );
+    expect(await ui.page.evaluate<string | null>(`document.querySelector('.list-table th[data-sort="title"]').getAttribute("aria-sort")`)).toBe("ascending");
+
     // Search is debounced, so this is the slow path a user actually waits on.
     await ui.page.fill(`.list-toolbar input[name="title-search"]`, "Backlog order jumps");
     await ui.page.waitFor(

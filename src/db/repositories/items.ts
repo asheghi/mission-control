@@ -1,3 +1,4 @@
+import type { ItemSort } from "../../domain/sort/types";
 import type { Priority, WorkItemType, WorkStatus } from "../../domain/types";
 
 export type SqlValue = string | number | bigint | boolean | null;
@@ -30,12 +31,23 @@ export interface ItemJoinedRow extends ItemRow {
 export interface ItemListFilter {
   readonly statusIn?: readonly WorkStatus[];
   readonly typeIn?: readonly WorkItemType[];
+  readonly priorityIn?: readonly Priority[];
   readonly assigneeId?: number;
   readonly unassigned?: boolean;
   readonly labelId?: number;
   readonly q?: string;
   /** Unfinished items whose due date is strictly before this date. */
   readonly dueBefore?: string;
+  /** Inclusive due-date bounds (YYYY-MM-DD), any status. */
+  readonly dueFrom?: string;
+  readonly dueTo?: string;
+  readonly hasDueDate?: boolean;
+  /** Half-open instant bounds: `after` inclusive, `before` exclusive. */
+  readonly createdAfter?: string;
+  readonly createdBefore?: string;
+  readonly updatedAfter?: string;
+  readonly updatedBefore?: string;
+  readonly sort?: ItemSort;
   readonly parentId?: number | null;
   /** Inclusive lower/upper bounds on the sibling backlog position. */
   readonly minBacklogPosition?: number;

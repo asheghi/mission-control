@@ -33,7 +33,7 @@ describe("web UI in a real browser", () => {
     expect(href).toContain("#/backlog");
     expect(await ui.page.evaluate<string | null>(`localStorage.getItem("workboard.token")`)).toBe(ui.board.token);
 
-    expect(await ui.page.text(".brand")).toContain("MissionControl");
+    expect(await ui.page.text(".brand")).toContain("Tachikoma");
     expect(await ui.page.allText(`nav[aria-label="Primary navigation"] a`)).toEqual(["Backlog", "Board", "All work", "My work", "Insights"]);
     expect(await ui.page.count(".live-indicator")).toBe(1);
     // The shell marks the current page, so the URL and the navigation agree.

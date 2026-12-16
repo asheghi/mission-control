@@ -3,11 +3,12 @@
 //
 // Pure functions plus one small store, so the hash format and the query
 // mapping are unit-tested without a browser. The format is a superset of the
-// legacy `ui-state.js` one (`status`, `type`, `assignee`, `label`, `q`) with
-// one addition: `due=overdue`, which the command palette links to and which
-// becomes `dueBefore=<local today>` on the wire.
+// legacy `ui-state.js` one (`status`, `type`, `assignee`, `label`, `q`):
+// status/type/priority may be comma lists, `due`/`created`/`updated` hold a
+// preset or a `from..to` range (`due=overdue` is the palette's link), and
+// `sort` names the column order.
 import type { ListFilters } from "../types";
 
 export function emptyListFilters(): ListFilters {
-  return { status: "", type: "", assignee: "", label: "", q: "", due: "" };
+  return { status: "", type: "", priority: "", assignee: "", label: "", q: "", due: "", created: "", updated: "", sort: "" };
 }

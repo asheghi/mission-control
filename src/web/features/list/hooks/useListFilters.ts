@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef } from "preact/hooks";
+import { emptyListFilters } from "../filters/emptyListFilters";
 import type { ListFilters } from "../types";
 import { LIST_LIMITS } from "./LIST_LIMITS";
 import type { ListCore, ScheduleRefresh } from "./types";
 
 interface FilterActions {
   setFilter: (key: keyof ListFilters, value: string) => void;
+  replaceFilters: (next: ListFilters) => void;
   clearFilters: () => void;
 }
 
-/** Filter edits, the debounced search box, and reset. Every change reloads page one. */
+/** Filter and sort edits, the debounced search box, saved views, and reset. Every change reloads page one. */
 export function useListFilters(core: ListCore, scheduleRefresh: ScheduleRefresh, searchDraft: string): FilterActions {
   const { store, filtersRef, setFilters, setSearchDraft, publishSelection } = core;
 
@@ -38,8 +40,15 @@ export function useListFilters(core: ListCore, scheduleRefresh: ScheduleRefresh,
     return () => window.clearTimeout(timer);
   }, [applyFilters, searchDraft, filtersRef]);
 
+  const replaceFilters = useCallback((next: ListFilters): void => {
+    setSearchDraft(next.q);
+    applyFilters(next);
+  }, [applyFilters, setSearchDraft]);
+
+  // Reset clears what narrows the list but keeps the chosen column order.
   const clearFilters = useCallback((): void => {
-    const cleared = store.reset();
+    const sort = filtersRef.current.sort;
+    const cleared = sort === "" ? store.reset() : store.set({ ...emptyListFilters(), sort });
     filtersRef.current = cleared;
     setFilters(cleared);
     setSearchDraft("");
@@ -47,5 +56,5 @@ export function useListFilters(core: ListCore, scheduleRefresh: ScheduleRefresh,
     scheduleRefresh(true, false);
   }, [publishSelection, scheduleRefresh, store, filtersRef, setFilters, setSearchDraft]);
 
-  return { setFilter, clearFilters };
+  return { setFilter, replaceFilters, clearFilters };
 }

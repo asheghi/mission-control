@@ -297,7 +297,7 @@ chromium --headless=new --disable-gpu --no-sandbox \
 A successful render shows the signed-in Backlog page with a green Live
 indicator. Data persists across restarts in `workboard.sqlite`.
 
-The shell is branded MissionControl: a sidebar with Backlog (`#/backlog`),
+The shell is branded Tachikoma: a sidebar with Backlog (`#/backlog`),
 Board (`#/board`), All work (`#/list`), My work (`#/mine`), and Insights
 (`#/insights`), plus item detail (`#/item/<id>`). `Ctrl/⌘ K` opens the
 command palette, `C` the create dialog, `?` the shortcut list.

@@ -7,6 +7,7 @@ import { DropdownMenu } from "../ui/overlays/DropdownMenu";
 import { Avatar } from "../ui/primitives/Avatar";
 import { Button } from "../ui/primitives/Button";
 import { Kbd } from "../ui/primitives/Kbd";
+import { BrandMark } from "./BrandMark";
 import { NAV_ICONS } from "./navIcons";
 import type { SidebarProps } from "./navTypes";
 import { ThemeControl } from "./ThemeControl";
@@ -16,9 +17,9 @@ export function Sidebar({ navEntries, active, live, theme, onToggleTheme, onSign
   return (
     <aside class="sidebar" aria-label="Sidebar">
       <div class="sidebar-header">
-        <a class="brand" href="#/backlog" aria-label="MissionControl home">
-          <span class="brand-mark" aria-hidden="true"><span /><span /><span /></span>
-          <span>MissionControl</span>
+        <a class="brand" href="#/backlog" aria-label="Tachikoma home">
+          <BrandMark />
+          <span>Tachikoma</span>
         </a>
         <Button variant="ghost" size="icon-sm" class="sidebar-close" aria-label="Close navigation" onClick={onCloseNav}>
           <Icon name="x" size={16} />

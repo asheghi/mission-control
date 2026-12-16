@@ -21,9 +21,11 @@ import type { TableItem } from "../../../src/web/features/list/types";
 
 describe("list filter hash", () => {
   test("round-trips every facet in a stable order", () => {
-    const filters = { status: "blocked", type: "bug", assignee: "3", label: "ui kit", q: "parse & go", due: "overdue" };
+    const filters = { ...emptyListFilters(), status: "blocked", type: "bug", assignee: "3", label: "ui kit", q: "parse & go", due: "overdue" };
     const hash = encodeListFiltersHash(filters);
     expect(hash).toBe("#/list?status=blocked&type=bug&assignee=3&label=ui+kit&q=parse+%26+go&due=overdue");
+    const more = { ...filters, status: "todo,doing", priority: "0,1", created: "7d", updated: "2026-12-01..2026-12-05", sort: "-due" };
+    expect(parseListFiltersHash(encodeListFiltersHash(more))).toEqual(more);
     expect(parseListFiltersHash(hash)).toEqual(filters);
   });
 
@@ -38,14 +40,19 @@ describe("list filter hash", () => {
   });
 
   test("sanitize drops values the API would reject, one facet at a time", () => {
-    const stale = { status: "archived", type: "epic", assignee: "7", label: "x", q: "q", due: "someday" };
-    expect(sanitizeListFilters(stale)).toEqual({ status: "", type: "", assignee: "7", label: "x", q: "q", due: "" });
+    const stale = { status: "archived", type: "epic", priority: "9", assignee: "7", label: "x", q: "q", due: "someday", created: "2026-02-30..", updated: "2026-12-05..2026-12-01", sort: "-color" };
+    expect(sanitizeListFilters(stale)).toEqual({ ...emptyListFilters(), assignee: "7", label: "x", q: "q" });
+    // A comma list keeps its valid members, deduplicated.
+    expect(sanitizeListFilters({ ...emptyListFilters(), status: "todo,nope,todo,done", priority: "3,0" }))
+      .toEqual({ ...emptyListFilters(), status: "todo,done", priority: "3,0" });
   });
 
   test("active-filter helpers", () => {
     expect(hasActiveListFilters(emptyListFilters())).toBe(false);
     expect(hasActiveListFilters({ ...emptyListFilters(), q: "x" })).toBe(true);
     expect(activeFacetCount({ ...emptyListFilters(), q: "x", status: "todo", due: "overdue" })).toBe(2);
+    // Sorting reorders; it does not narrow.
+    expect(hasActiveListFilters({ ...emptyListFilters(), sort: "title" })).toBe(false);
   });
 });
 

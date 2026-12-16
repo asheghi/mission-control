@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { useDirectory } from "../../../lib/directory/useDirectory";
 import { Button } from "../../../ui/primitives/Button";
@@ -5,12 +6,33 @@ import { EmptyState } from "../../../ui/primitives/EmptyState";
 import { PriorityIcon } from "../../../ui/work/PriorityIcon";
 import { hasActiveListFilters } from "../filters/hasActiveListFilters";
 import type { ListState } from "../types";
+import { LIST_COLUMNS } from "../columns/LIST_COLUMNS";
+import type { ListColumnId } from "../columns/types";
 import { ItemRow } from "./ItemRow";
 import { SkeletonRows } from "./SkeletonRows";
+import { SortableHeader } from "./SortableHeader";
 
-const COLUMN_COUNT = 9;
-
-export function ItemTable({ list, onCreate }: { list: ListState; onCreate: () => void }) {
+export function ItemTable({ list, onCreate, columns }: { list: ListState; onCreate: () => void; columns: ReadonlySet<ListColumnId> }) {
+  const onSort = (sort: string): void => list.setFilter("sort", sort);
+  // Labels render inside the title cell, so they add no column of their own.
+  const columnCount = 2 + LIST_COLUMNS.filter((column) => column.id !== "labels" && columns.has(column.id)).length;
+  const header = (id: ListColumnId, glyph?: ComponentChildren) => {
+    const column = LIST_COLUMNS.find((entry) => entry.id === id);
+    if (column?.sort === undefined || !columns.has(id)) return null;
+    return (
+      <SortableHeader
+        class={`wl-col-${id}`}
+        label={column.label}
+        field={column.sort}
+        firstDescending={column.firstDescending === true}
+        sort={list.filters.sort}
+        onSort={onSort}
+        disabled={list.bulkBusy}
+      >
+        {glyph}
+      </SortableHeader>
+    );
+  };
   const directory = useDirectory();
   const selectAllRef = useRef<HTMLInputElement>(null);
   const hasFilters = hasActiveListFilters(list.filters) || list.searchDraft.trim() !== "";
@@ -38,22 +60,24 @@ export function ItemTable({ list, onCreate }: { list: ListState; onCreate: () =>
                 onChange={(event) => list.toggleAll(event.currentTarget.checked)}
               />
             </th>
-            <th scope="col" class="wl-col-id">ID</th>
-            <th scope="col" class="wl-col-title">Title</th>
-            <th scope="col" class="wl-col-status">Status</th>
-            <th scope="col" class="wl-col-priority"><span class="wl-th-icon" title="Priority"><PriorityIcon priority={1} /></span><span class="sr-only">Priority</span></th>
-            <th scope="col" class="wl-col-assignee">Assignee</th>
-            <th scope="col" class="wl-col-due">Due</th>
-            <th scope="col" class="wl-col-estimate"><span title="Estimate (points)">Est.</span></th>
-            <th scope="col" class="wl-col-updated">Updated</th>
+            {header("id")}
+            <SortableHeader class="wl-col-title" label="Title" field="title" sort={list.filters.sort} onSort={onSort} disabled={list.bulkBusy} />
+            {header("type")}
+            {header("status")}
+            {header("priority", <span class="wl-th-icon" title="Priority"><PriorityIcon priority={1} /></span>)}
+            {header("assignee")}
+            {header("due")}
+            {header("estimate", <span title="Estimate (points)">Est.</span>)}
+            {header("created")}
+            {header("updated")}
           </tr>
         </thead>
         <tbody>
-          {list.items.map((item) => <ItemRow key={item.id} item={item} list={list} directory={directory} />)}
-          {list.loading && list.items.length === 0 ? <SkeletonRows /> : null}
+          {list.items.map((item) => <ItemRow key={item.id} item={item} list={list} directory={directory} columns={columns} />)}
+          {list.loading && list.items.length === 0 ? <SkeletonRows columns={columns} /> : null}
           {!list.loading && list.items.length === 0 && list.error === "" ? (
             <tr class="list-empty-row wl-empty-row">
-              <td colSpan={COLUMN_COUNT}>
+              <td colSpan={columnCount}>
                 {hasFilters ? (
                   <EmptyState
                     icon="filter"
