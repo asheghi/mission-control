@@ -96,12 +96,14 @@ describe("web UI in a real browser", () => {
     await ui.page.focus(`.board-card[data-id="${item.id}"] select`);
     await ui.page.select(`.board-card[data-id="${item.id}"] select`, "doing");
     await ui.page.waitFor(`document.querySelector('.board-card[data-id="${item.id}"]')?.dataset.status === "doing"`, { description: "updated card" });
-    expect(await ui.page.evaluate<boolean>(`(() => {
+    // The board reloads (open items plus recent done) before focus returns,
+    // so wait for the card's control in its visible lane to hold focus.
+    await ui.page.waitFor(`(() => {
       const card = document.querySelector('.board-card[data-id="${item.id}"]');
       const control = card?.querySelector('[data-focus-target="status"]');
       return card !== null && control !== null && getComputedStyle(card.closest('.board-column')).display !== 'none' &&
         control === document.activeElement && control.getBoundingClientRect().width > 0;
-    })()`)).toBe(true);
+    })()`, { description: "focus restored on the moved card in its lane" });
     expect((await ui.board.request<{ item: { status: string } }>(`/api/items/${item.id}`)).item.status).toBe("doing");
     await ui.expectNoProblems();
   }, 60_000);

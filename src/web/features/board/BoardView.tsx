@@ -17,6 +17,8 @@ import { StatusSwitcher } from "./StatusSwitcher";
 import type { BoardFocusTarget, BoardItem, BoardItemPatch, BoardViewProps } from "./types";
 import { useBoardFocus } from "./useBoardFocus";
 
+const openCount = (items: readonly BoardItem[]): number => items.filter((item) => item.status !== "done").length;
+
 export function BoardView(props: BoardViewProps) {
   const board = useBoard(props);
   const directory = useDirectory();
@@ -63,7 +65,7 @@ export function BoardView(props: BoardViewProps) {
         <div class="page-header-title">
           <h1>Board</h1>
           {board.loading ? null : (
-            <span class="bd-total">{filtering ? `${visibleItems.length} of ${board.items.length}` : board.items.length} items</span>
+            <span class="bd-total">{filtering ? `${openCount(visibleItems)} of ${openCount(board.items)}` : openCount(board.items)} open</span>
           )}
         </div>
         <div class="page-header-actions">
@@ -96,6 +98,8 @@ export function BoardView(props: BoardViewProps) {
               items={visibleItems.filter((item) => item.status === status)}
               totalCount={board.items.filter((item) => item.status === status).length}
               filtered={filtering}
+              more={status === "done" && board.moreDone}
+              onShowMore={board.showMoreDone}
               movingItems={board.movingItems}
               quickAddBusy={board.quickAddBusy.has(status)}
               draggingId={displayedDraggingId}

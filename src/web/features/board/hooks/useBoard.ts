@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from "preact/hooks";
+import { DONE_PAGE_SIZE } from "../data/DONE_PAGE_SIZE";
 import type { BoardState, BoardViewProps } from "../types";
 import { useAcceptedItem } from "./useAcceptedItem";
 import { useAddItem } from "./useAddItem";
@@ -8,7 +9,7 @@ import { useRefreshBoard } from "./useRefreshBoard";
 import { useUpdateCard } from "./useUpdateCard";
 
 export function useBoard({ refreshGeneration, onAuthenticationFailure }: BoardViewProps): BoardState {
-  const { core, canonical, overlays, movingItems, quickAddBusy, loading, error, notice, focusRequest } = useBoardCore(onAuthenticationFailure);
+  const { core, canonical, overlays, movingItems, quickAddBusy, loading, error, notice, focusRequest, moreDone } = useBoardCore(onAuthenticationFailure);
   const refreshBoard = useRefreshBoard(core);
   const updateAcceptedItem = useAcceptedItem(core);
   const moveItem = useMoveItem(core, refreshBoard, updateAcceptedItem);
@@ -42,6 +43,11 @@ export function useBoard({ refreshGeneration, onAuthenticationFailure }: BoardVi
     movingItems,
     quickAddBusy,
     refresh: () => { void refreshBoard(); },
+    moreDone,
+    showMoreDone: () => {
+      core.doneWantedRef.current += DONE_PAGE_SIZE;
+      void refreshBoard(true);
+    },
     moveItem,
     addItem,
     updateItem,

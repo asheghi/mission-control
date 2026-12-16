@@ -1,28 +1,27 @@
 import { useCallback } from "preact/hooks";
-import { boardItemsFromResponse } from "../data/boardItemsFromResponse";
-import { listItems } from "../../../api/listItems";
+import { fetchBoardItems } from "../data/fetchBoardItems";
 import { BOARD_ERRORS } from "./boardErrors";
 import type { BoardCore, RefreshBoard } from "./types";
 
 /** Reload the whole board; stale responses (older generation) are dropped. */
 export function useRefreshBoard(core: BoardCore): RefreshBoard {
-  const { isActive, fetchGenerationRef, loadedRef, setLoading, setError, setNotice, setCanonicalItems, terminalAuthentication } = core;
+  const { isActive, fetchGenerationRef, loadedRef, doneWantedRef, setLoading, setError, setNotice, setMoreDone, setCanonicalItems, terminalAuthentication } = core;
   return useCallback(async (preserveMessage = false): Promise<boolean> => {
     if (!isActive()) return false;
     const generation = ++fetchGenerationRef.current;
     if (!loadedRef.current) setLoading(true);
     try {
-      const response = await listItems({ limit: 100 });
+      const result = await fetchBoardItems(doneWantedRef.current);
       if (!isActive() || generation !== fetchGenerationRef.current) return false;
-      const items = boardItemsFromResponse(response);
-      if (items === null) {
+      if (result === null) {
         loadedRef.current = true;
         setLoading(false);
         setError(BOARD_ERRORS.load);
         setNotice("");
         return false;
       }
-      setCanonicalItems(items);
+      setCanonicalItems(result.items);
+      setMoreDone(result.moreDone);
       loadedRef.current = true;
       setLoading(false);
       if (!preserveMessage) {
@@ -39,5 +38,5 @@ export function useRefreshBoard(core: BoardCore): RefreshBoard {
       setNotice("");
       return false;
     }
-  }, [isActive, fetchGenerationRef, loadedRef, setLoading, setError, setNotice, setCanonicalItems, terminalAuthentication]);
+  }, [isActive, fetchGenerationRef, loadedRef, doneWantedRef, setLoading, setError, setNotice, setMoreDone, setCanonicalItems, terminalAuthentication]);
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { WorkStatus } from "../../../domain/types";
 import { Avatar } from "../../ui/primitives/Avatar";
 import { Button } from "../../ui/primitives/Button";
+import { Icon } from "../../ui/icons/Icon";
 import { PropertyTrigger } from "../../ui/work/PropertyTrigger";
 import { STATUS_LABELS } from "../../ui/work/statusLabels";
 import { StatusIcon } from "../../ui/work/StatusIcon";
@@ -20,9 +21,13 @@ import type { DetailItem, DetailState } from "./types";
  * summary. A status change is shown at once and confirmed by the refresh that
  * follows; a rejected write puts the row back and says so.
  */
+/** Up to this many done children are listed inline; more fold behind a toggle. */
+const DONE_FOLD_THRESHOLD = 5;
+
 export function SubItems({ detail }: { detail: DetailState }) {
   const directory = useDirectory();
   const [pending, setPending] = useState<ReadonlyMap<number, WorkStatus>>(new Map());
+  const [showDone, setShowDone] = useState(false);
   // A fresh payload is authoritative: drop optimistic values it now covers.
   useEffect(() => {
     setPending((current) => {
@@ -39,6 +44,12 @@ export function SubItems({ detail }: { detail: DetailState }) {
     return status === undefined ? child : { ...child, status };
   });
   const progress = childProgress(children);
+  // Open children first; a long tail of finished ones folds away so the
+  // activity feed below stays reachable.
+  const open = children.filter((child) => child.status !== "done");
+  const done = children.filter((child) => child.status === "done");
+  const foldDone = done.length > DONE_FOLD_THRESHOLD && !showDone;
+  const rows = foldDone ? open : [...open, ...done];
 
   const setStatus = (child: DetailItem, status: WorkStatus): void => {
     setPending((current) => new Map(current).set(child.id, status));
@@ -74,7 +85,7 @@ export function SubItems({ detail }: { detail: DetailState }) {
         <p class="dv-empty-line">No sub-items. Break the work down with <strong>Add sub-item</strong>.</p>
       ) : (
         <ul class="relationship-list dv-subitem-list">
-          {children.map((child) => {
+          {rows.map((child) => {
             const color = child.assignee === null ? undefined
               : directory.participants.find((person) => person.id === child.assignee?.id)?.avatarColor;
             return (
@@ -97,6 +108,12 @@ export function SubItems({ detail }: { detail: DetailState }) {
           })}
         </ul>
       )}
+      {done.length > DONE_FOLD_THRESHOLD ? (
+        <button type="button" class="dv-show-older dv-subitems-toggle" aria-expanded={!foldDone} onClick={() => setShowDone(foldDone)}>
+          <Icon name={foldDone ? "chevronDown" : "chevronUp"} size={14} />
+          {foldDone ? `Show ${done.length} done` : `Hide ${done.length} done`}
+        </button>
+      ) : null}
     </section>
   );
 }

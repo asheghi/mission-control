@@ -179,3 +179,16 @@
   .bd .bd-card-prop, .bd .bd-status { width: 2rem; height: 2rem; }
   .bd .bd-quick-add input { font-size: 1rem; }
 }
+
+.bd .bd-done-footer { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.5rem 0; font-size: 0.75rem; color: var(--muted-foreground); }
+.bd .bd-done-note { margin-right: auto; }
+.bd .bd-link-btn { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--foreground); text-decoration: none; cursor: pointer; }
+.bd .bd-link-btn:hover { text-decoration: underline; }
+
+/* Desktop: each column scrolls on its own inside the viewport, so column
+   heads, the done footer and "Add item" stay visible on a long board.
+   11rem ≈ page header + toolbar above the board + the body's bottom padding. */
+@media (min-width: 641px) {
+  .bd .bd-column { max-height: calc(100dvh - 11rem); }
+  .bd .bd-cards { flex: 1 1 auto; min-height: 3rem; overflow-y: auto; overscroll-behavior: contain; padding: 1px; margin: -1px; }
+}

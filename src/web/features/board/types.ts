@@ -57,6 +57,10 @@ export interface BoardState {
   movingItems: ReadonlySet<number>;
   quickAddBusy: ReadonlySet<WorkStatus>;
   refresh: () => void;
+  /** Older done items exist beyond the loaded ones. */
+  moreDone: boolean;
+  /** Load the next page of done items. */
+  showMoreDone: () => void;
   moveItem: (id: number, status: WorkStatus, focusTarget?: BoardFocusTarget) => void;
   addItem: (status: WorkStatus, title: string) => Promise<boolean>;
   /** Optimistically change a card's priority or assignee and save it. */

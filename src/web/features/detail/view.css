@@ -494,3 +494,6 @@ a.dv-crumb:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in okl
 .dv-page .markdown .md-code code { padding: 0; background: none; font: inherit; }
 .dv-page .markdown > :last-child { margin-bottom: 0; }
 .dv-page .dv-mention { padding: 0 0.1875rem; border-radius: 4px; background: var(--info-subtle); color: var(--info); font-weight: 500; }
+
+/* Folded done sub-items: the toggle sits under the list, flush left. */
+.dv-page .dv-subitems-toggle { margin-left: 0; }

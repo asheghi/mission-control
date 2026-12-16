@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "preact/hooks";
 import type { WorkStatus } from "../../../../domain/types";
 import { isTerminalAuthError } from "../../../public-errors/isTerminalAuthError";
+import { DONE_PAGE_SIZE } from "../data/DONE_PAGE_SIZE";
 import type { BoardFocusRequest, BoardFocusTarget, BoardItem } from "../types";
 import type { BoardCore, BoardCoreState, StatusQueue } from "./types";
 
@@ -16,6 +17,7 @@ export function useBoardCore(onAuthenticationFailure: () => void): BoardCoreStat
   const quickAddRef = useRef(new Set<WorkStatus>());
   const focusSequenceRef = useRef(0);
   const loadedRef = useRef(false);
+  const doneWantedRef = useRef(DONE_PAGE_SIZE);
 
   const [canonical, setCanonical] = useState<readonly BoardItem[]>([]);
   const [overlays, setOverlays] = useState<ReadonlyMap<number, WorkStatus>>(new Map());
@@ -24,6 +26,7 @@ export function useBoardCore(onAuthenticationFailure: () => void): BoardCoreStat
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [moreDone, setMoreDone] = useState(false);
   const [focusRequest, setFocusRequest] = useState<BoardFocusRequest | null>(null);
 
   authFailureRef.current = onAuthenticationFailure;
@@ -76,9 +79,11 @@ export function useBoardCore(onAuthenticationFailure: () => void): BoardCoreStat
     queuesRef,
     quickAddRef,
     loadedRef,
+    doneWantedRef,
     setLoading,
     setError,
     setNotice,
+    setMoreDone,
     setMovingItems,
     setQuickAddBusy,
     isActive,
@@ -88,5 +93,5 @@ export function useBoardCore(onAuthenticationFailure: () => void): BoardCoreStat
     requestFocus,
     terminalAuthentication,
   };
-  return { core, canonical, overlays, movingItems, quickAddBusy, loading, error, notice, focusRequest };
+  return { core, canonical, overlays, movingItems, quickAddBusy, loading, error, notice, focusRequest, moreDone };
 }

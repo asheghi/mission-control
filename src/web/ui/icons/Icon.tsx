@@ -6,6 +6,7 @@ const PATHS = {
   plus: "M5 12h14M12 5v14",
   search: "M21 21l-4.34-4.34M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
   chevronDown: "m6 9 6 6 6-6",
+  chevronUp: "m18 15-6-6-6 6",
   chevronRight: "m9 18 6-6-6-6",
   chevronLeft: "m15 18-6-6 6-6",
   chevronsUpDown: "m7 15 5 5 5-5M7 9l5-5 5 5",

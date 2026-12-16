@@ -25,9 +25,12 @@ export interface BoardCore {
   queuesRef: { current: Map<number, StatusQueue> };
   quickAddRef: { current: Set<WorkStatus> };
   loadedRef: { current: boolean };
+  /** How many done items the board asks for; "Show more" raises it. */
+  doneWantedRef: { current: number };
   setLoading: (value: boolean) => void;
   setError: (value: string) => void;
   setNotice: (value: string) => void;
+  setMoreDone: (value: boolean) => void;
   setMovingItems: (value: ReadonlySet<number>) => void;
   setQuickAddBusy: (value: ReadonlySet<WorkStatus>) => void;
   isActive: () => boolean;
@@ -51,4 +54,5 @@ export interface BoardCoreState {
   error: string;
   notice: string;
   focusRequest: BoardFocusRequest | null;
+  moreDone: boolean;
 }

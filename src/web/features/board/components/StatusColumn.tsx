@@ -18,6 +18,9 @@ interface StatusColumnProps {
   /** Cards in this column before filters were applied. */
   totalCount: number;
   filtered: boolean;
+  /** Done column only: older done items exist beyond the loaded ones. */
+  more: boolean;
+  onShowMore: () => void;
   movingItems: ReadonlySet<number>;
   quickAddBusy: boolean;
   draggingId: number | null;
@@ -32,7 +35,7 @@ interface StatusColumnProps {
 
 const SKELETON_CARDS: Readonly<Record<WorkStatus, number>> = { todo: 3, doing: 2, blocked: 1, done: 2 };
 
-function ColumnHead({ status, count, loading, filtered, totalCount }: { status: WorkStatus; count: number; loading: boolean; filtered: boolean; totalCount: number }) {
+function ColumnHead({ status, count, loading, filtered, totalCount, more }: { status: WorkStatus; count: number; loading: boolean; filtered: boolean; totalCount: number; more: boolean }) {
   const titleId = `board-column-${status}-title`;
   const itemCount = count === 1 ? "1 item" : `${count} items`;
   return (
@@ -41,7 +44,7 @@ function ColumnHead({ status, count, loading, filtered, totalCount }: { status: 
         <StatusIcon status={status} size={14} />
         <span class="bd-column-name">{BOARD_COLUMN_LABELS[status]}</span>
         <span class="count bd-column-count" aria-hidden="true">
-          {loading ? "" : filtered ? `${count}/${totalCount}` : count}
+          {loading ? "" : `${filtered ? `${count}/${totalCount}` : count}${more ? "+" : ""}`}
         </span>
         <span class="sr-only">{itemCount}</span>
       </h2>
@@ -54,6 +57,18 @@ function ColumnHead({ status, count, loading, filtered, totalCount }: { status: 
       >
         <Icon name="plus" size={15} />
       </button>
+    </div>
+  );
+}
+
+/** The done column holds only the most recent work; say so and offer the rest. */
+function DoneFooter({ shown, more, onShowMore }: { shown: number; more: boolean; onShowMore: () => void }) {
+  if (!more) return null;
+  return (
+    <div class="bd-done-footer">
+      <span class="bd-done-note">{shown} most recent</span>
+      <button type="button" class="bd-link-btn" onClick={onShowMore}>Show more</button>
+      <a class="bd-link-btn" href="#/list?status=done">View all</a>
     </div>
   );
 }
@@ -85,7 +100,7 @@ export function StatusColumn(props: StatusColumnProps) {
         props.onMove(id, status);
       }}
     >
-      <ColumnHead status={status} count={items.length} loading={props.loading} filtered={props.filtered} totalCount={props.totalCount} />
+      <ColumnHead status={status} count={items.length} loading={props.loading} filtered={props.filtered} totalCount={props.totalCount} more={props.more} />
       <div class="board-cards bd-cards" data-status={status}>
         {props.loading ? Array.from({ length: SKELETON_CARDS[status] }, (_, index) => (
           <div class="board-card board-card-skeleton bd-card bd-card-skeleton" aria-hidden="true" key={index}>
@@ -110,6 +125,7 @@ export function StatusColumn(props: StatusColumnProps) {
           />
         ))}
       </div>
+      {props.loading || status !== "done" ? null : <DoneFooter shown={props.totalCount} more={props.more} onShowMore={props.onShowMore} />}
       {props.loading ? null : <QuickAdd status={status} busy={props.quickAddBusy} onAdd={props.onAdd} />}
     </section>
   );
