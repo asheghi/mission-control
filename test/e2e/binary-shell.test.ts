@@ -176,14 +176,15 @@ describe("Compiled binary shell", () => {
     expect(stylesSource).toContain("@media (prefers-reduced-motion:reduce)");
     expect(stylesSource).toContain(":focus-visible");
     // Every custom property the shipped stylesheet consumes is declared in
-    // it, so nothing silently falls back to `initial`. Two are set inline by
-    // the views that render them (a label's and an avatar's own colour).
+    // it, so nothing silently falls back to `initial`. Three are set inline by
+    // the views that render them (a label's and an avatar's own colour, and a
+    // compose review row's nesting depth).
     expect(stylesSource).toContain(".live-indicator");
     const consumedTokens = new Set([...stylesSource.matchAll(/var\((--[A-Za-z0-9_-]+)/g)].map((match) => match[1]!));
     expect(consumedTokens.size).toBeGreaterThan(50);
     const declaredTokens = new Set([...stylesSource.matchAll(/(?:^|[;{\s])(--[A-Za-z0-9_-]+):/g)].map((match) => match[1]!));
     for (const token of consumedTokens) {
-      if (token === "--label-color" || token === "--avatar-bg") continue;
+      if (token === "--label-color" || token === "--avatar-bg" || token === "--compose-depth") continue;
       expect(declaredTokens.has(token), `consumed custom property never declared: ${token}`).toBe(true);
     }
     // `--canvas-default:` also matches inside `--wb-color-canvas-default:`, so
